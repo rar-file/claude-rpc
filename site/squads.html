@@ -97,14 +97,10 @@
     <!-- state: logged in, profile not linked -->
     <section id="sUnlinked" hidden>
       <div class="panel">
-        <h3>almost — run these in your terminal</h3>
-        <div style="color:var(--ink-mute); margin-bottom: 10px;">Click a line to copy it. Already ran a step? Skip it.</div>
-        <div class="steps" id="linkCmds"></div>
-        <div class="row" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px">
-          <span class="waiting" id="linkWait"><span class="pulse"></span> waiting for the link — this page updates itself</span>
-          <button class="btn alt small" id="newCodeBtn" title="codes expire after 10 minutes">new code</button>
-        </div>
-        <div class="err" id="linkErr"></div>
+        <h3>almost — connect your CLI first</h3>
+        <div style="color:var(--ink-mute); margin-bottom: 14px;">Squads race on the stats your claude-rpc install publishes, so this GitHub account needs a linked profile. Takes a minute.</div>
+        <a class="btn" href="/link">link your CLI →</a>
+        <span class="waiting" style="margin-left:14px"><span class="pulse"></span> this page notices when the link lands</span>
       </div>
     </section>
 
@@ -120,16 +116,7 @@
       </div>
       <div id="mySquads"></div>
       <p class="note" id="emptyNote" hidden>No squads yet — name one above and send the invite link it gives you. Terminal twin: <code>claude-rpc squad create "name"</code>.</p>
-      <button class="btn alt small" id="addMachineBtn" style="margin-top:14px">+ link another machine</button>
-      <div class="panel" id="addMachine" hidden>
-        <h3>link another machine</h3>
-        <div style="color:var(--ink-mute); margin-bottom: 10px;">Run these on any other computer — its stats merge into <strong id="mHandle"></strong> (one board row, totals summed) and it manages the same squads. Click a line to copy.</div>
-        <div class="steps" id="machineCmds"></div>
-        <div class="row" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px">
-          <span class="waiting"><span class="pulse"></span> code lasts 10 minutes</span>
-          <button class="btn alt small" id="machineNewCode">new code</button>
-        </div>
-      </div>
+      <p class="note">Use claude-rpc on more than one computer? <a href="/link">Link your machines</a> into one profile — or just run <code>claude-rpc link</code> on a machine that's already verified.</p>
     </section>
 
     <div class="err" id="pageErr"></div>
@@ -204,42 +191,9 @@
     };
 
     if (!me.linked) {
+      // Identity work (codes, commands, machine linking) lives on /link —
+      // this page just notices when the link lands and reloads into sReady.
       show('sUnlinked');
-      // Suggest their GitHub login as the handle — placeholder text gets
-      // copied verbatim, so make the copy-paste the right thing to run.
-      const handleSug = (me.githubUser || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-')
-        .replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'your-name';
-
-      let pairCode = null;
-      async function freshCode() {
-        try {
-          const r = await fetch(`${WORKER}/pair/start`, { method: 'POST', headers: auth }).then((x) => x.json());
-          pairCode = r.code || null;
-        } catch { pairCode = null; }
-      }
-      function renderCmds() {
-        const cmds = [
-          'npx claude-rpc@latest setup',
-          `claude-rpc profile set --handle ${handleSug} && claude-rpc profile on`,
-          pairCode ? `claude-rpc link ${pairCode}` : 'claude-rpc link <code unavailable — hit "new code">',
-        ];
-        const holder = document.getElementById('linkCmds');
-        holder.innerHTML = cmds.map((cc) =>
-          `<div class="cmd" data-c="${esc(cc)}"><span class="ps1">$</span><span>${esc(cc)}</span><span class="copyhint">click to copy</span></div>`,
-        ).join('');
-        for (const el of holder.querySelectorAll('.cmd')) {
-          el.onclick = async () => {
-            try { await navigator.clipboard.writeText(el.dataset.c); } catch { /* clipboard denied */ }
-            el.classList.add('copied');
-            el.querySelector('.copyhint').textContent = 'copied ✓';
-            setTimeout(() => { el.classList.remove('copied'); el.querySelector('.copyhint').textContent = 'click to copy'; }, 1600);
-          };
-        }
-      }
-      await freshCode();
-      renderCmds();
-      document.getElementById('newCodeBtn').onclick = async () => { await freshCode(); renderCmds(); };
-      // The page notices the `claude-rpc link` landing on its own.
       const poll = setInterval(async () => {
         try {
           const again = await fetch(`${WORKER}/auth/me`, { headers: auth }).then((r) => r.ok ? r.json() : null);
@@ -251,41 +205,6 @@
 
     show('sReady');
     renderSquads(auth);
-
-    // Already-linked users adding machine #2 (or #3…): mint a pair code on
-    // demand — the worker merges any machine that claims it into this identity.
-    function renderCmdLines(holderId, cmds) {
-      const holder = document.getElementById(holderId);
-      holder.innerHTML = cmds.map((cc) =>
-        `<div class="cmd" data-c="${esc(cc)}"><span class="ps1">$</span><span>${esc(cc)}</span><span class="copyhint">click to copy</span></div>`,
-      ).join('');
-      for (const el of holder.querySelectorAll('.cmd')) {
-        el.onclick = async () => {
-          try { await navigator.clipboard.writeText(el.dataset.c); } catch { /* clipboard denied */ }
-          el.classList.add('copied');
-          el.querySelector('.copyhint').textContent = 'copied ✓';
-          setTimeout(() => { el.classList.remove('copied'); el.querySelector('.copyhint').textContent = 'click to copy'; }, 1600);
-        };
-      }
-    }
-    async function renderMachineCode() {
-      let code = null;
-      try {
-        const r = await fetch(`${WORKER}/pair/start`, { method: 'POST', headers: auth }).then((x) => x.json());
-        code = r.code || null;
-      } catch { /* worker hiccup */ }
-      renderCmdLines('machineCmds', [
-        'npx claude-rpc@latest setup',
-        code ? `claude-rpc link ${code}` : 'claude-rpc link <code unavailable — hit "new code">',
-      ]);
-    }
-    document.getElementById('addMachineBtn').onclick = async () => {
-      document.getElementById('addMachineBtn').hidden = true;
-      document.getElementById('addMachine').hidden = false;
-      document.getElementById('mHandle').textContent = '@' + ((me.profile && me.profile.handle) || me.githubUser);
-      await renderMachineCode();
-    };
-    document.getElementById('machineNewCode').onclick = renderMachineCode;
 
     const input = document.getElementById('nameInput');
     const btn = document.getElementById('createBtn');
