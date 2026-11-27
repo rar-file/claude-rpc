@@ -5,7 +5,7 @@ workers_dev = true
 preview_urls = false
 
 # The single KV namespace that holds everything the worker stores (community
-# totals, profiles, the leaderboard index, squads, Wrapped, rate-limit
+# totals, profiles, the leaderboard index, Wrapped, rate-limit
 # markers — the key prefixes are listed at the top of src/index.js). Create
 # one with:
 #   wrangler kv namespace create TOTALS

@@ -102,8 +102,6 @@ export const COMMANDS = [
     subs: [['status', 'Show it'], ['set', 'Change handle / name / github'], ['on', 'Go public'], ['off', 'Go private'],
            ['publish', 'Push your numbers now'], ['verify', 'Prove the GitHub account is yours']],
     flags: [['--handle', 'With set: your handle', 'any'], ['--name', 'With set: display name', 'any'], ['--github', 'With set: GitHub login', 'any']] },
-  { name: 'squad', group: 'online', summary: 'Private leaderboards with friends', usage: '[status|create|join|leave]',
-    subs: [['status', 'Your squads'], ['create', 'Start one'], ['join', 'Join with a code'], ['leave', 'Leave one']] },
   { name: 'link', group: 'online', summary: 'Join machines into one profile', usage: '[code]' },
   { name: 'community', group: 'online', summary: 'Anonymous community totals', usage: '[status|on|off|report]',
     subs: [['status', 'Show it'], ['on', 'Opt in'], ['off', 'Opt out'], ['report', 'Send now']] },

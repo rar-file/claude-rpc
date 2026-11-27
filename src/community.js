@@ -15,7 +15,8 @@
 //   2. Never sends anything beyond the documented payloads. Each build*Payload
 //      function is the complete schema for its endpoint, mirrored by the
 //      worker's validators. The anonymous /report carries only counter
-//      deltas, version and OS family. The opt-in /profile adds the chosen
+//      deltas, version, OS family, install kind, last auto-update outcome
+//      and the names of commands used in the last 7 days. The opt-in /profile adds the chosen
 //      identity, lifetime totals and a per-day token/active-time series.
 //      /wrapped (sent only by `wrapped --publish`, after showing the user the
 //      payload) adds that year's stats, including privacy-filtered project
@@ -37,6 +38,8 @@ import { cleanProjectName, dayKey } from './scanner.js';
 import { HEATMAP_DAYS } from './heatmap.js';
 import { humanModel } from './format.js';
 import { adoptLegacyFile, writeFileAtomic } from './atomic-rename.js';
+import { recentFeatures, updateOutcome } from './feature-usage.js';
+import { installKind, readUpdateState } from './updater.js';
 
 // How much of this install's lifetime has already been reported. It must
 // survive reboots: the worker adds every delta blindly, so a lost cursor
@@ -126,7 +129,7 @@ const MAX_REPORT_TOKENS = 5_000_000_000;
 // Pure: given an aggregate and a cursor, produce the next payload. The
 // worker's validateReport must accept this shape; if you add a field
 // here, add it there too.
-export function buildPayload(aggregate, cursor, { instanceId, now = Date.now() }) {
+export function buildPayload(aggregate, cursor, { instanceId, now = Date.now(), usage = usageFacts(now) }) {
   const sessions = aggregate?.sessions || 0;
   const tokens = totalTokens(aggregate);
   return {
@@ -135,8 +138,17 @@ export function buildPayload(aggregate, cursor, { instanceId, now = Date.now() }
     tokensDelta:   Math.min(MAX_REPORT_TOKENS,   Math.max(0, tokens   - (cursor.tokens   || 0))),
     version: VERSION,
     osFamily: osFamily(),
+    ...usage,
     ts: now,
   };
+}
+
+// How this copy is installed, how its last auto-update went, and which
+// commands were used in the last 7 days (names only — feature-usage.js).
+export function usageFacts(now = Date.now()) {
+  try {
+    return { install: installKind(), upd: updateOutcome(readUpdateState()), feat: recentFeatures({ now }) };
+  } catch { return {}; }
 }
 
 function totalTokens(aggregate) {

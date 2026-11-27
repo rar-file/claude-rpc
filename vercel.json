@@ -7,6 +7,9 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
+    { "source": "/squads", "destination": "/leaderboard", "permanent": true },
+    { "source": "/squad", "destination": "/leaderboard", "permanent": true },
+    { "source": "/squad/:path*", "destination": "/leaderboard", "permanent": true },
     {
       "source": "/discord",
       "destination": "https://claude-rpc-totals.claude-rpc.workers.dev/discord",
@@ -40,8 +43,7 @@
   "rewrites": [
     { "source": "/install", "destination": "/install.sh" },
     { "source": "/u/:handle", "destination": "/u" },
-    { "source": "/wrapped/:handle", "destination": "/wrapped" },
-    { "source": "/squad/:path*", "destination": "/squad" }
+    { "source": "/wrapped/:handle", "destination": "/wrapped" }
   ],
   "headers": [
     {
