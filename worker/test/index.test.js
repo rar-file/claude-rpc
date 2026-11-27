@@ -1332,3 +1332,23 @@ test('/heatmap and /stats: render from the stored series, placeholder otherwise'
   const pending = await handleUserStats('archer', new URL('http://localhost/stats/archer.svg'), env2);
   assert.match(await pending.text(), /after the next profile sync/);
 });
+
+test('handleReport: stores allowlisted usage facts on the seen marker, drops the rest', async () => {
+  const env = makeEnv();
+  const { usageFields } = await import('../src/index.js');
+  await handleReport(reportRequest({ ...validBody, install: 'packaged', upd: 'failed', feat: ['tui', 'settings', 'tui', '/etc/passwd', 42] }), env);
+  const parsed = JSON.parse(await env.TOTALS.get(`seen:${validBody.instanceId}`));
+  assert.equal(parsed.install, 'packaged');
+  assert.equal(parsed.upd, 'failed');
+  assert.deepEqual(parsed.feat, ['settings', 'tui']);
+  assert.deepEqual(usageFields({ install: 'rm -rf', upd: 'x', feat: 'tui' }), {});
+});
+
+test('handleReport: a pre-1.10 body (no usage facts) still validates and stores the old shape', async () => {
+  const env = makeEnv();
+  const res = await handleReport(reportRequest(validBody), env);
+  assert.equal(res.status, 200);
+  const parsed = JSON.parse(await env.TOTALS.get(`seen:${validBody.instanceId}`));
+  assert.equal(parsed.install, undefined);
+  assert.equal(parsed.feat, undefined);
+});

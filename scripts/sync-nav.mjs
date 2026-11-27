@@ -21,7 +21,6 @@ const SITE = join(ROOT, 'site');
 export const LINKS = [
   ['docs', '/docs', 'docs'],
   ['leaderboard', '/leaderboard', 'leaderboard'],
-  ['squads', '/squads', 'squads'],
   ['community', '/community', 'community'],
   ['get', '/get?s=site', 'get claude-rpc'],
   ['wrapped', '/wrapped', 'wrapped'],
@@ -35,8 +34,6 @@ export const PAGES = {
   'docs.html':        { active: 'docs' },
   'leaderboard.html': { active: 'leaderboard' },
   'u.html':           { active: 'leaderboard' },
-  'squads.html':      { active: 'squads' },
-  'squad.html':       { active: 'squads' },
   'link.html':        { active: 'leaderboard' },
   'community.html':   { active: 'community' },
   'get.html':         { active: 'get' },

@@ -11,7 +11,6 @@ The Cloudflare Worker behind every network feature of `claude-rpc`:
   several installs count as one identity.
 - **Live per-user images** — `/badge`, `/card`, `/heatmap` and `/stats` SVGs
   rendered from a published profile.
-- **Squads** — private mini-leaderboards among friends.
 - **Claude Wrapped** — the opt-in, one-shot year-in-review publish.
 - **Referral counters** for the landing page.
 
@@ -64,7 +63,6 @@ detail (it is listed at the top of [`src/index.js`](src/index.js)); in short:
 | `ref:<source>` | referral count per allowlisted source | none |
 | `pf:`, `handle:`, `alias:`, `board:index`, `gh:` | opt-in profiles (per-machine slices, optional per-day series), handle ownership, machine links, the leaderboard index, GitHub login links | unverified profiles 90 days, otherwise none |
 | `verify:`, `pair:` | pending gist verification / one-time link codes | 1h / 10 min |
-| `squad:`, `sqcode:`, `sqmember:`, `sqbase:` | squads, invite codes, membership index, weekly baselines | baselines 35 days |
 | `wrapped:<id>:<year>` | published Claude Wrapped (per-machine slices + the merge) | ~14 months |
 
 No prompts, paths, file contents, models or repos are stored. The anonymous
@@ -122,7 +120,7 @@ npm test        # from worker/ — or `npm --prefix worker test` from the repo r
 - `test/index.test.js` — `/report` validation and totals, the community and
   per-user badges/cards, referrals, profiles and the leaderboard, gist
   verification, Wrapped, the heatmap/stats series.
-- `test/squads.test.js` — web-login tokens and OAuth routes, squads, machine
+- `test/identity.test.js` — web-login tokens and OAuth routes, machine
   pairing/linking and identity merges.
 
 Both drive the route handlers directly against an in-memory KV stub — no

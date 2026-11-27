@@ -455,6 +455,14 @@ function sweepStaleCanonicalBackups() {
 // Copy the running binary into CANONICAL_EXE if it's not already there.
 // Returns the path that hook entries should point at — canonical on success,
 // the original path as a fallback. Only meaningful in packaged mode.
+// Pure: is a (the on-disk canonical exe's version) newer than b?
+export function canonicalIsNewer(a, b) {
+  const p = (v) => String(v).split('.').map(Number);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+
 export function ensureCanonicalExe(currentExe) {
   if (!IS_PACKAGED) return currentExe;
   if (samePath(currentExe, CANONICAL_EXE)) return CANONICAL_EXE;
@@ -472,6 +480,17 @@ export function ensureCanonicalExe(currentExe) {
         return CANONICAL_EXE;
       }
     } catch { /* stat failed — fall through to copy attempt */ }
+  }
+
+  // The canonical exe self-updates (updater.js installPackaged), so it can be
+  // NEWER than the copy running setup — e.g. the desktop app re-running setup
+  // with its older bundled CLI. Never downgrade it.
+  if (existsSync(CANONICAL_EXE)) {
+    const m = /(\d+\.\d+\.\d+)/.exec(String(spawnSync(CANONICAL_EXE, ['--version'], { timeout: 15_000, windowsHide: true, encoding: 'utf8' }).stdout || ''));
+    if (m && canonicalIsNewer(m[1], VERSION)) {
+      noop(`exe already v${m[1]}`);
+      return CANONICAL_EXE;
+    }
   }
 
   try {

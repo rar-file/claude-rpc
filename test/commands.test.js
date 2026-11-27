@@ -40,7 +40,7 @@ test('commands: every stable CLI name from VERSIONING.md still resolves', () => 
   for (const n of ['start', 'stop', 'restart', 'daemon', 'setup', 'install', 'uninstall', 'upgrade-config', 'status', 'dump',
     'today', 'week', 'compare', 'projects', 'project', 'usage', 'preview', 'scan', 'rescan', 'backfill', 'export', 'insights',
     'recap', 'vars', 'badge', 'card', 'github-stat', 'statusline', 'calendar', 'session-card', 'readme', 'mcp', 'serve',
-    'wrapped', 'pause', 'resume', 'unpause', 'private', 'public', 'privacy', 'community', 'profile', 'squad', 'link',
+    'wrapped', 'pause', 'resume', 'unpause', 'private', 'public', 'privacy', 'community', 'profile', 'link',
     'doctor', 'tail', 'log', 'logs']) {
     assert.ok(findCommand(n), `${n} no longer resolves`);
   }

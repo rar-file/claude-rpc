@@ -204,7 +204,6 @@ body.page { overflow: auto; user-select: text; -webkit-user-select: text; }
     <div class="sn-links">
       <a href="/docs">docs</a>
       <a href="/leaderboard">leaderboard</a>
-      <a href="/squads">squads</a>
       <a href="/community">community</a>
       <a href="/get?s=site">get claude-rpc</a>
       <a href="/wrapped" aria-current="page">wrapped</a>
@@ -234,7 +233,7 @@ body.page { overflow: auto; user-select: text; -webkit-user-select: text; }
   const YEAR_PARAM = new URLSearchParams(location.search).get('year') || '';
 
   // GitHub login return — /auth/callback 302s back here with the session in
-  // the URL fragment (same contract as /link and /squads). Store + strip.
+  // the URL fragment (same contract as /link). Store + strip.
   {
     const fm = location.hash.match(/#token=([^&]+)&gh=([^&]+)/);
     if (fm) {

@@ -2,7 +2,7 @@
   "name": "claude-rpc-totals-worker",
   "version": "0.1.0",
   "private": true,
-  "description": "Cloudflare Worker backend for claude-rpc: community totals and README badges, public profiles and the leaderboard, squads, and Claude Wrapped.",
+  "description": "Cloudflare Worker backend for claude-rpc: community totals and README badges, public profiles and the leaderboard, and Claude Wrapped.",
   "type": "module",
   "scripts": {
     "test": "node ../scripts/run-tests.mjs",
