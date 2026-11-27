@@ -10,6 +10,7 @@ import { VERSION } from './version.js';
 import { c, fail, tailLines, heat, sparkline, fmtDelta, topPercentile, EX_USER_ERROR, EX_BAD_STATE, EX_SYS_ERROR } from './ui.js';
 import * as lb from './leaderboard.js';
 import { writeFileAtomic } from './atomic-rename.js';
+import { stampFeature } from './feature-usage.js';
 
 // ── Lazy-loaded module graph ─────────────────────────────────────────────────
 // Only the static imports above (all cheap) load up front, so --version,
@@ -1406,16 +1407,22 @@ async function doExport(argv) {
   emit(payload, out, { note: `${payload.length} bytes, ${csv ? 'CSV' : 'JSON'}` });
 }
 
-// ── Squads — private mini-leaderboards (terminal parity for the web UI) ───
+// ── Link (one profile across machines) ───────────────────────────────────
 //
-// `claude-rpc squad create <name>` → invite code + link
-// `claude-rpc squad join <code>`
-// `claude-rpc squad` / `squad status`  → standings for every squad you're in
-// `claude-rpc squad leave [id]`
-// The web flow (claude-rpc.com + GitHub login) drives the same worker
-// endpoints; the CLI authenticates with the community instanceId it already has.
+// Two-sided by design — one verb owns the whole story:
+//   claude-rpc link            on your MAIN (verified) machine → mints a
+//                              one-time code, no browser needed
+//   claude-rpc link <code>     on the NEW machine → claims it, merging this
+//                              install into the same leaderboard identity
+// The browser fallback lives at claude-rpc.com/link (log in with
+// GitHub → same code) for when the other machine isn't handy. Claiming
+// verifies the profile (✓).
 
-function squadAuth() {
+const LINK_PAGE = 'https://claude-rpc.com/link';
+
+// Authenticated worker calls for this machine: the community instanceId is
+// the credential (the browser path uses a GitHub session instead).
+function identityAuth() {
   const cfg = loadConfig();
   const endpoint = (cfg.community?.endpoint || '').replace(/\/+$/, '');
   const instanceId = cfg.community?.instanceId;
@@ -1426,7 +1433,7 @@ function squadAuth() {
     });
   }
   if (!instanceId) {
-    fail('squads need an identity', {
+    fail('linking needs an identity', {
       hint: 'run `claude-rpc profile set --handle <name> && claude-rpc profile on` first',
       code: EX_BAD_STATE,
     });
@@ -1436,7 +1443,7 @@ function squadAuth() {
     try {
       res = await fetch(endpoint + path, { ...init, signal: AbortSignal.timeout(10_000) });
     } catch (e) {
-      return fail(`couldn't reach the squads service: ${e.message}`, {
+      return fail(`couldn't reach claude-rpc.com: ${e.message}`, {
         hint: 'check your connection and retry — this never blocks Claude Code',
         code: EX_SYS_ERROR,
       });
@@ -1450,111 +1457,6 @@ function squadAuth() {
   });
   return { cfg, endpoint, instanceId, post, get: call };
 }
-
-function squadPageUrl(id) { return `https://claude-rpc.com/squad/${id}`; }
-
-function printSquadInvite(squad) {
-  console.log('');
-  console.log(`  ${c.green}✓${c.reset}  squad ${c.bold}${squad.name}${c.reset}`);
-  console.log(`     ${c.dim}invite code:${c.reset} ${c.cyan}${squad.code}${c.reset}`);
-  console.log(`     ${c.dim}standings:  ${c.reset} ${c.cyan}${squadPageUrl(squad.id)}${c.reset}`);
-  console.log('');
-  console.log(`  ${c.dim}send your crew this:${c.reset}`);
-  console.log(`    join my Claude Code squad "${squad.name}" — npx claude-rpc@latest setup, then:`);
-  console.log(`    ${c.cyan}claude-rpc squad join ${squad.code}${c.reset}  ${c.dim}(or join in the browser: ${squadPageUrl(squad.id)})${c.reset}`);
-  console.log('');
-}
-
-async function squadStatus({ post, get }) {
-  const mine = await post('/squads/mine', {});
-  if (!mine.json?.squads) return fail(`could not load squads: ${mine.json?.error || mine.status}`, { code: EX_SYS_ERROR });
-  if (!mine.json.squads.length) {
-    console.log('');
-    console.log(`  ${c.dim}no squads yet — start one:${c.reset} ${c.cyan}claude-rpc squad create "the night shift"${c.reset}`);
-    console.log('');
-    return;
-  }
-  for (const s of mine.json.squads) {
-    const r = await get(`/squad?id=${encodeURIComponent(s.id)}`);
-    const standings = r.json?.standings || [];
-    const lines = standings.map((row) => {
-      const who = `${row.displayName || '@' + row.handle}${row.verified ? ' ✓' : ''}${row.owner ? ` ${c.dim}(owner)${c.reset}` : ''}`;
-      return `${c.bold}#${row.rank}${c.reset} ${who.padEnd(28)} ${c.cyan}${fmtNum(row.weekTokens)}${c.reset} ${c.dim}this week${c.reset} · ${fmtNum(row.tokens)} ${c.dim}lifetime${c.reset}`;
-    });
-    lines.push('');
-    lines.push(`${c.dim}week ${r.json?.squad?.week || ''} · invite ${c.reset}${c.cyan}${s.code}${c.reset}${c.dim} · ${squadPageUrl(s.id)}${c.reset}`);
-    box(`${s.name} (${s.members})`, lines, 70);
-    console.log('');
-  }
-}
-
-async function doSquadCmd(argv) {
-  const sub = (argv[0] || 'status').toLowerCase();
-  const ctx = squadAuth();
-  if (sub === 'status' || sub === '') return squadStatus(ctx);
-  if (sub === 'create') {
-    const name = argv.slice(1).join(' ').trim();
-    if (!name) {
-      return fail('usage: claude-rpc squad create <name>',
-        { hint: 'example: claude-rpc squad create "the night shift"', code: EX_USER_ERROR });
-    }
-    const r = await ctx.post('/squad/create', { name });
-    if (r.status !== 200) return fail(`create failed: ${r.json?.error || r.status}`, { code: EX_SYS_ERROR });
-    return printSquadInvite(r.json.squad);
-  }
-  if (sub === 'join') {
-    const code = (argv[1] || '').trim();
-    if (!code) {
-      return fail('usage: claude-rpc squad join SQ-XXXXXX',
-        { hint: 'the invite code comes from whoever created the squad (`claude-rpc squad create`)', code: EX_USER_ERROR });
-    }
-    const r = await ctx.post('/squad/join', { code });
-    if (r.status !== 200) {
-      return fail(`join failed: ${r.json?.error || r.status}`,
-        { hint: 'double-check the invite code with whoever created the squad', code: EX_SYS_ERROR });
-    }
-    const s = r.json.squad;
-    console.log(`  ${c.green}✓${c.reset}  ${s.alreadyMember ? 'already in' : 'joined'} ${c.bold}${s.name}${c.reset} ${c.dim}(${s.members} member${s.members === 1 ? '' : 's'})${c.reset}`);
-    console.log(`     ${c.dim}standings: ${squadPageUrl(s.id)} — or run ${c.reset}${c.cyan}claude-rpc squad${c.reset}`);
-    return;
-  }
-  if (sub === 'leave') {
-    const mine = await ctx.post('/squads/mine', {});
-    const squads = mine.json?.squads || [];
-    if (!squads.length) return fail('you are not in any squads', { code: EX_BAD_STATE });
-    let target = null;
-    const wanted = (argv[1] || '').toLowerCase();
-    if (wanted) target = squads.find((s) => s.id === wanted || s.name.toLowerCase() === wanted);
-    else if (squads.length === 1) target = squads[0];
-    if (!target) {
-      return fail(squads.length > 1 && !wanted ? 'you are in several squads — name one' : `no squad matching "${argv[1]}"`, {
-        hint: `claude-rpc squad leave <id|name> — yours: ${squads.map((s) => `${s.name} (${s.id})`).join(', ')}`,
-        code: EX_USER_ERROR,
-      });
-    }
-    const r = await ctx.post('/squad/leave', { squadId: target.id });
-    if (r.status !== 200) return fail(`leave failed: ${r.json?.error || r.status}`, { code: EX_SYS_ERROR });
-    console.log(`  ${c.green}✓${c.reset}  left ${c.bold}${target.name}${c.reset}${r.json.dissolved ? ` ${c.dim}(last member — squad dissolved)${c.reset}` : ''}`);
-    return;
-  }
-  fail(`unknown squad subcommand: ${sub}`, {
-    hint: 'try: squad [status|create <name>|join <code>|leave [id]]',
-    code: EX_USER_ERROR,
-  });
-}
-
-// ── Link (one profile across machines) ───────────────────────────────────
-//
-// Two-sided by design — one verb owns the whole story:
-//   claude-rpc link            on your MAIN (verified) machine → mints a
-//                              one-time code, no browser needed
-//   claude-rpc link <code>     on the NEW machine → claims it, merging this
-//                              install into the same leaderboard identity
-// The browser fallback lives at claude-rpc.com/link (log in with
-// GitHub → same code) for when the other machine isn't handy. Claiming
-// verifies the profile (✓) and unlocks managing squads from the browser.
-
-const LINK_PAGE = 'https://claude-rpc.com/link';
 
 // Mint side: this machine asks the worker for a code. The worker only obliges
 // when this install's canonical profile is verified — the ✓ a claim grants
@@ -1583,7 +1485,7 @@ async function linkMint(ctx) {
 }
 
 async function doLink(argv) {
-  const ctx = squadAuth();
+  const ctx = identityAuth();
   const code = (argv[0] || '').trim();
   if (!code) return linkMint(ctx);
   // Make sure the profile row exists server-side before claiming — same
@@ -1613,7 +1515,7 @@ async function doLink(argv) {
     ...(prevProfile.enabled === undefined ? { enabled: true } : {}),
   };
   writeUserConfig(userCfg);
-  console.log(`  ${c.green}✓${c.reset}  linked as ${c.cyan}@${r.json.githubUser}${c.reset} — profile verified, squads unlocked in the browser`);
+  console.log(`  ${c.green}✓${c.reset}  linked as ${c.cyan}@${r.json.githubUser}${c.reset} — profile verified`);
   if (r.json.created) {
     console.log(`  ${c.green}✓${c.reset}  board profile created — handle ${c.cyan}@${r.json.handle}${c.reset} ${c.dim}(rename any time: claude-rpc profile set --handle <you>)${c.reset}`);
   }
@@ -2590,6 +2492,10 @@ process.on('unhandledRejection', (e) => {
   }
   if (['start', 'stop', 'restart'].includes(cmd)) await loadDaemonCtl();
   else if (!FAST_PATHS.has(cmd)) await loadCore();
+  // Coarse "used in the last 7 days" stamp for the anonymous report (see
+  // feature-usage.js). Command name only; unlisted commands are ignored.
+  if (cmd) stampFeature(cmd);
+  if (process.env.CLAUDE_RPC_DESKTOP === '1') stampFeature('desktop');
   switch (cmd) {
     case '--version':
     case '-V':
@@ -2712,7 +2618,7 @@ process.on('unhandledRejection', (e) => {
     case 'status': {
       const dumpFlag = args.some((a) => a === '--dump' || a === '-d');
       if (dumpFlag || !process.stdout.isTTY) await showStatus();
-      else (await import('./tui.js')).startTui();
+      else { stampFeature('tui'); (await import('./tui.js')).startTui(); }
       break;
     }
     case 'dump':      await showStatus(); break;
@@ -2771,7 +2677,6 @@ process.on('unhandledRejection', (e) => {
     case 'community': await doCommunity(args); break;
     case 'update':    await doUpdate(args); break;
     case 'profile':   await doProfile(args); break;
-    case 'squad':     await doSquadCmd(args); break;
     case 'link':      await doLink(args); break;
     case 'doctor': {
       const { runDoctor, fixPlan } = await import('./doctor.js');

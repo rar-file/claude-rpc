@@ -30,9 +30,9 @@ dashboards, so the rule is **additive only**:
   `/badge/<handle>.svg`, `/card/<handle>.svg`, `/heatmap/<handle>.svg`,
   `/stats/<handle>.svg`, `/wrapped/<handle>.svg`, `/sessions.svg`,
   `/tokens.svg`, `/total.json`, `/profile`, `/leaderboard`, `/wrapped`,
-  `/squad`, `/squad/bycode`, `/refs.json`, `/ref`, `/health`, `/auth/*`, and
-  the POST routes (`/report`, `/profile`, `/wrapped`, `/verify/*`, `/pair/*`,
-  `/squad/*`, `/squads/mine`).
+  `/refs.json`, `/ref`, `/health`, `/auth/*`, and the POST routes
+  (`/report`, `/profile`, `/wrapped`, `/verify/*`, `/pair/*`). (The squad
+  routes were retired with the feature in 1.10.0.)
 - Existing **query params** keep their names and meaning
   (`?metric=`, `?label=`, `?handle=`, `?year=`, `?limit=`, `?id=`, `?code=`,
   `?s=`, `?return=`).
@@ -62,7 +62,7 @@ a major version. The full set:
 `private` · `public` · `privacy` ·
 `community` (`on`/`off`/`status`/`report`) ·
 `profile` (`status`/`set`/`on`/`off`/`publish`/`verify`) ·
-`squad` (`create`/`join`/`leave`/`status`) · `link [code]` ·
+`link [code]` ·
 `doctor` (`--fix`) · `tail` (aliases `log`, `logs`) ·
 `--version`/`-V`/`-v` · `--help`/`-h`/`help` (`help <command>`, `<command> --help`) ·
 `statcards [card]` (`--link`/`--png`/`--svg`/`--md`/`--html`/`--metric`/`--range`/`--copy`, `list`) ·
@@ -166,8 +166,7 @@ patch. Do not build on them.
   shape changes. Not for external consumption.
 - **Worker KV layout.** Every KV key the worker writes (`total:counters`,
   `pf:<id>`, `handle:<h>`, `board:index`, `alias:<id>`, `gh:<login>`,
-  `wrapped:<id>:<year>`, `squad:*`, `sqcode:*`, `sqmember:*`, `sqbase:*`,
-  `verify:*`, `pair:*`, `seen:*`, `rate:*`, `ref:*`) is internal. Consume the
+  `wrapped:<id>:<year>`, `verify:*`, `pair:*`, `seen:*`, `rate:*`, `ref:*`) is internal. Consume the
   HTTP API, never the KV.
 - **Volatile session state.** `$TMPDIR/claude-rpc/state-<session>.json` (and
   the legacy `state.json`), `daemon.pid`, `daemon.log`, `pause.json`,

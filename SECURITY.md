@@ -138,7 +138,7 @@ described under **Scope** below.
 ## 3. Outbound network
 
 There are seven distinct network behaviors: community totals (3a), gist
-publishing (3b), squads/web login (3c), subscription-usage polling (3d),
+publishing (3b), web login & the public profile (3c), subscription-usage polling (3d),
 the cosmetic GIF assets (3e), the opt-in status webhook (3f), and the
 CLI auto-update check (3h). Each is independently optional. The separate
 desktop dashboard app, if installed, additionally auto-updates itself (3g).
@@ -159,11 +159,22 @@ The **complete** payload (see `buildPayload`, enforced by the Worker's
   "instanceId": "<random UUID v4>",
   "sessionsDelta": 3,
   "tokensDelta": 142000,
-  "version": "0.7.3",
+  "version": "1.10.0",
   "osFamily": "win32",
+  "install": "packaged",
+  "upd": "ok",
+  "feat": ["settings", "status", "tui"],
   "ts": 1716500000000
 }
 ```
+
+The last three (1.10+, `usageFacts` in `src/community.js`, allowlisted by the
+Worker's `usageFields`) say how this copy was installed (`npm-global` / `npx` /
+`brew` / `packaged` / `dev`), how its last auto-update went (`ok` / `off` /
+`manual` / `perm` / `failed` / `pending` / `unknown`), and the **names** of
+claude-rpc commands used on this machine in the last 7 days. Never arguments,
+counts, or timestamps. The local record is `feature-usage.json` in the state
+directory (command name → last-used time).
 
 What is **not** sent, ever: prompts, responses, file paths, file contents,
 project/repo names, models, cost figures, usernames, hostnames, IP (beyond what
@@ -178,7 +189,7 @@ values — only forward deltas since the last accepted report.
   The trade-off is disclosed here, in the README, and at install time.
 - **Auditable:** for these reports the Worker persists only one
   `total:counters` value (the two running sums, `{sessions, tokens}`), a
-  30-day `seen:<instanceId>` active-install marker (`{ts, version, osFamily}`,
+  30-day `seen:<instanceId>` active-install marker (`{ts, version, osFamily, install, upd, feat}`,
   refreshed at most daily), and rate-limit keys that expire within a minute.
   The source is in this repo.
 
@@ -190,13 +201,9 @@ Publishes a badge SVG to *your own* GitHub gist via the `gh` CLI or a
 `gist.github.com`. Never runs unattended, never on install, never from the
 daemon.
 
-### 3c. Squads & web login — opt-in, profile-derived
+### 3c. Web login & public profile — opt-in
 
-**Source:** `worker/src/index.js` (+ `worker/src/auth.js`), `src/cli.js`
-(`squad` command), `site/squad.html`. Squads are private mini-leaderboards
-that regroup stats you **already publish** via the opt-in profile — joining
-one sends nothing new from your machine; the worker derives weekly standings
-from the same clamped lifetime totals the public board uses.
+**Source:** `worker/src/index.js` (+ `worker/src/auth.js`), `site/link.html`.
 
 "Log in with GitHub" on the website is plain OAuth (no scopes — public
 identity only; we never see email or repos). Sessions are stateless signed
@@ -204,9 +211,7 @@ tokens holding **only your public GitHub login**, stored in your browser's
 localStorage and expiring after 7 days. The browser never receives an
 `instanceId` — that remains the CLI's local credential; the worker resolves
 GitHub login → profile via the link your own gist verification created.
-Worker-side storage adds: `gh:<login>` → profile link, `squad:*` membership
-records, and weekly baseline snapshots (auto-expiring). Leaving your last
-squad deletes its record.
+Worker-side storage adds: `gh:<login>` → profile link.
 
 When the opt-in public profile is enabled (`profile on` + a handle), the daemon
 also POSTs to `<endpoint>/profile` on the same 30-minute timer. Unlike the
@@ -469,7 +474,7 @@ aggregates; it never writes there.
 
 None of these files is uploaded. What leaves your machine is exactly what §3
 lists: the anonymous counters (3a, on by default); the public profile, its
-per-day heatmap series, squads and Wrapped (3c — opt-in); gist badges (3b) and
+per-day heatmap series and Wrapped (3c — opt-in); gist badges (3b) and
 the status webhook (3f), only when you set them up; and for the usage poll
 (3d) your own Claude Code OAuth token, sent only to `api.anthropic.com`.
 
