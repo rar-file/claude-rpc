@@ -1,4 +1,4 @@
-// Web login (auth.js + OAuth handlers) and squads — unit tests against the
+// Web login (auth.js + OAuth handlers), link codes and multi-machine merge — unit tests against the
 // same in-memory KV stub style as index.test.js, with GitHub mocked out.
 
 import { test } from 'node:test';
@@ -9,9 +9,6 @@ const {
   handleProfile, handleProfileGet, handleLeaderboard,
   handleVerifyCheck, handleVerifyStart,
   handleAuthLogin, handleAuthCallback, handleAuthMe,
-  handleSquadCreate, handleSquadJoin, handleSquadLeave, handleSquadUpdate,
-  handleSquadsMine, handleSquadGet, handleSquadByCode,
-  isoWeekKeyUTC,
 } = await import('../src/index.js');
 
 function makeKv() {
@@ -55,7 +52,7 @@ const IDS = {
 };
 
 // Seed a published profile (clearing the per-endpoint rate marker afterwards
-// so later squad ops and re-publishes in the same test aren't throttled).
+// so later re-publishes in the same test aren't throttled).
 async function seedProfile(env, instanceId, handle, totals = {}) {
   const res = await handleProfile(post('/profile', {
     instanceId, handle, version: '0.15.0', osFamily: 'linux',
@@ -64,20 +61,6 @@ async function seedProfile(env, instanceId, handle, totals = {}) {
   assert.equal(res.status, 200, `seed profile ${handle}: ${await res.clone().text()}`);
   env.TOTALS.store.delete('rate:profile:' + instanceId);
   return res.json();
-}
-
-async function createSquad(env, instanceId, name = 'the boys') {
-  const res = await handleSquadCreate(post('/squad/create', { instanceId, name }), env);
-  assert.equal(res.status, 200, await res.clone().text());
-  const j = await res.json();
-  env.TOTALS.store.delete('rate:squad-create:' + instanceId);
-  return j.squad;
-}
-
-// Read the raw squad record straight from KV (members/ownerId are internal —
-// the public standings strip instanceIds, so merge migration is checked here).
-async function getSquadRaw(env, id) {
-  return JSON.parse(env.TOTALS.store.get('squad:' + id).value);
 }
 
 // ── auth.js tokens ───────────────────────────────────────────────────────
@@ -179,139 +162,6 @@ test('verify/check writes the gh: reverse index', async () => {
   const res = await handleVerifyCheck(post('/verify/check', { instanceId: IDS.bob, gistId: 'abcdef123456' }), env, gistFetch);
   assert.equal(res.status, 200);
   assert.equal(await env.TOTALS.get('gh:bobgh'), IDS.bob);
-});
-
-// ── Squads ───────────────────────────────────────────────────────────────
-
-test('squad lifecycle: create → join by code → standings with ranks', async () => {
-  const env = makeEnv();
-  await seedProfile(env, IDS.alice, 'alice', { tokens: 5000 });
-  await seedProfile(env, IDS.bob, 'bob', { tokens: 1000 });
-
-  const squad = await createSquad(env, IDS.alice);
-  assert.match(squad.code, /^SQ-[2-9A-HJKMNP-Z]{6}$/);
-  assert.equal(squad.owner, true);
-
-  const join = await handleSquadJoin(post('/squad/join', { instanceId: IDS.bob, code: squad.code.toLowerCase() }), env);
-  assert.equal(join.status, 200, await join.clone().text());
-
-  const res = await handleSquadGet(new URL(`http://localhost/squad?id=${squad.id}`), env);
-  assert.equal(res.status, 200);
-  const j = await res.json();
-  assert.equal(j.squad.members, 2);
-  assert.equal(j.standings.length, 2);
-  assert.ok(j.standings.every((r) => r.rank >= 1 && r.handle), 'ranked rows with handles');
-  assert.ok(!JSON.stringify(j).includes(IDS.alice), 'instanceIds never leak in standings');
-  assert.ok(!JSON.stringify(j).includes(squad.code), 'invite code never leaks in standings');
-});
-
-test('weekly delta: baseline snapshots on first read, later totals race from it', async () => {
-  const env = makeEnv();
-  await seedProfile(env, IDS.alice, 'alice', { tokens: 5000, sessions: 50 });
-  const squad = await createSquad(env, IDS.alice);
-
-  let j = await (await handleSquadGet(new URL(`http://localhost/squad?id=${squad.id}`), env)).json();
-  assert.equal(j.standings[0].weekTokens, 0, 'baseline week starts at zero');
-  assert.equal(j.squad.week, isoWeekKeyUTC(), 'week key reported');
-
-  // The daemon flushes new absolute totals…
-  await seedProfile(env, IDS.alice, 'alice', { tokens: 7500, sessions: 55 });
-  j = await (await handleSquadGet(new URL(`http://localhost/squad?id=${squad.id}`), env)).json();
-  assert.equal(j.standings[0].weekTokens, 2500);
-  assert.equal(j.standings[0].weekSessions, 5);
-  assert.equal(j.standings[0].tokens, 7500, 'lifetime rides along');
-});
-
-test('mid-week joiner races from their join point, not their lifetime total', async () => {
-  const env = makeEnv();
-  await seedProfile(env, IDS.alice, 'alice', { tokens: 100 });
-  await seedProfile(env, IDS.bob, 'bob', { tokens: 999_999 });
-  const squad = await createSquad(env, IDS.alice);
-  await handleSquadGet(new URL(`http://localhost/squad?id=${squad.id}`), env); // baseline forms (alice only)
-  await handleSquadJoin(post('/squad/join', { instanceId: IDS.bob, code: squad.code }), env);
-  const j = await (await handleSquadGet(new URL(`http://localhost/squad?id=${squad.id}`), env)).json();
-  const bob = j.standings.find((r) => r.handle === 'bob');
-  assert.equal(bob.weekTokens, 0, 'lifetime total does not dump into the weekly race');
-});
-
-test('leave: ownership transfers, last leaver dissolves the squad and frees the code', async () => {
-  const env = makeEnv();
-  await seedProfile(env, IDS.alice, 'alice');
-  await seedProfile(env, IDS.bob, 'bob');
-  const squad = await createSquad(env, IDS.alice);
-  await handleSquadJoin(post('/squad/join', { instanceId: IDS.bob, code: squad.code }), env);
-
-  let res = await handleSquadLeave(post('/squad/leave', { instanceId: IDS.alice, squadId: squad.id }), env);
-  assert.equal((await res.json()).left, true);
-  const mine = await (await handleSquadsMine(post('/squads/mine', { instanceId: IDS.bob }), env)).json();
-  assert.equal(mine.squads[0].owner, true, 'bob inherited ownership');
-
-  res = await handleSquadLeave(post('/squad/leave', { instanceId: IDS.bob, squadId: squad.id }), env);
-  assert.equal((await res.json()).dissolved, true);
-  assert.equal(await env.TOTALS.get('sqcode:' + squad.code), null, 'code freed');
-  const gone = await handleSquadGet(new URL(`http://localhost/squad?id=${squad.id}`), env);
-  assert.equal(gone.status, 404);
-});
-
-test('owner tools: rename, regenerate code, remove member; non-owner is 403', async () => {
-  const env = makeEnv();
-  await seedProfile(env, IDS.alice, 'alice');
-  await seedProfile(env, IDS.bob, 'bob');
-  const squad = await createSquad(env, IDS.alice);
-  await handleSquadJoin(post('/squad/join', { instanceId: IDS.bob, code: squad.code }), env);
-
-  let res = await handleSquadUpdate(post('/squad/update', { instanceId: IDS.bob, squadId: squad.id, name: 'hijack' }), env);
-  assert.equal(res.status, 403);
-
-  res = await handleSquadUpdate(post('/squad/update', { instanceId: IDS.alice, squadId: squad.id, name: 'late shift', regenCode: true }), env);
-  const j = await res.json();
-  assert.equal(j.squad.name, 'late shift');
-  assert.notEqual(j.squad.code, squad.code);
-  assert.equal(await env.TOTALS.get('sqcode:' + squad.code), null, 'old code dead');
-
-  res = await handleSquadUpdate(post('/squad/update', { instanceId: IDS.alice, squadId: squad.id, removeMember: 'bob' }), env);
-  assert.equal((await res.json()).squad.members, 1);
-  const bobs = await (await handleSquadsMine(post('/squads/mine', { instanceId: IDS.bob }), env)).json();
-  assert.equal(bobs.squads.length, 0, 'removed member\'s index cleaned');
-});
-
-test('caps: membership requires a profile; squads-per-user is bounded', async () => {
-  const env = makeEnv();
-  const res = await handleSquadCreate(post('/squad/create', { instanceId: IDS.carol, name: 'ghosts' }), env);
-  assert.equal(res.status, 409, 'no profile → no squad');
-
-  await seedProfile(env, IDS.alice, 'alice');
-  for (let i = 0; i < 5; i++) await createSquad(env, IDS.alice, `squad ${i}`);
-  const over = await handleSquadCreate(post('/squad/create', { instanceId: IDS.alice, name: 'one too many' }), env);
-  assert.equal(over.status, 409);
-});
-
-test('web session can drive squad ops once the profile is GitHub-linked', async () => {
-  const env = makeEnv();
-  await seedProfile(env, IDS.alice, 'alice');
-  await env.TOTALS.put('gh:alicegh', IDS.alice);
-  const token = await mintToken('sess', { gh: 'alicegh' }, SECRET, 60_000);
-  const res = await handleSquadCreate(
-    post('/squad/create', { name: 'web squad' }, { Authorization: `Bearer ${token}` }), env,
-  );
-  assert.equal(res.status, 200, await res.clone().text());
-  const unlinked = await mintToken('sess', { gh: 'nobody' }, SECRET, 60_000);
-  const nores = await handleSquadCreate(
-    post('/squad/create', { name: 'nope' }, { Authorization: `Bearer ${unlinked}` }), env,
-  );
-  assert.equal(nores.status, 403, 'session without a linked profile is rejected');
-});
-
-test('bycode previews name + size, and bad codes 404 without information leaks', async () => {
-  const env = makeEnv();
-  await seedProfile(env, IDS.alice, 'alice');
-  const squad = await createSquad(env, IDS.alice, 'night crew');
-  let res = await handleSquadByCode(new URL(`http://localhost/squad/bycode?code=${squad.code}`), env);
-  const j = await res.json();
-  assert.equal(j.squad.name, 'night crew');
-  assert.equal(j.squad.members, 1);
-  res = await handleSquadByCode(new URL('http://localhost/squad/bycode?code=SQ-222222'), env);
-  assert.equal(res.status, 404);
 });
 
 // ── CLI ↔ web pairing (link codes) ───────────────────────────────────────
@@ -613,59 +463,6 @@ test('merge on gist verify/check folds the machine into an existing identity', a
   assert.equal(pf(env, IDS.alice).tokens, 10_000, 'totals summed (8000 + 2000)');
 });
 
-test('merge migrates squad membership incl. ownership and dedupe', async () => {
-  const env = makeEnv();
-  // Canonical W owns a squad; alias-to-be R owns another AND shares a third with W.
-  await seedProfile(env, IDS.alice, 'wcanon', { tokens: 5000 });
-  await verifyAs(env, IDS.alice, 'WGH');
-  await seedProfile(env, IDS.bob, 'rmach', { tokens: 1000 });
-
-  const wSquad = await createSquad(env, IDS.alice, 'w-only');     // W owns
-  const rSquad = await createSquad(env, IDS.bob, 'r-only');       // R owns
-  const shared = await createSquad(env, IDS.alice, 'shared');     // W owns
-  await handleSquadJoin(post('/squad/join', { instanceId: IDS.bob, code: shared.code }), env); // R joins shared
-
-  // R merges into W.
-  const { res } = await pairClaim(env, IDS.bob, 'WGH');
-  assert.equal(res.status, 200);
-
-  // R's solo squad: ownership and membership transfer to W (canonical).
-  const r = await getSquadRaw(env, rSquad.id);
-  assert.equal(r.ownerId, IDS.alice, 'ownership reassigned to canonical');
-  assert.deepEqual(r.members, [IDS.alice], 'R replaced by W in members');
-
-  // Shared squad: W was already a member — dedupe, no double entry.
-  const sh = await getSquadRaw(env, shared.id);
-  assert.equal(sh.members.filter((m) => m === IDS.alice).length, 1, 'no duplicate canonical member');
-  assert.ok(!sh.members.includes(IDS.bob), 'alias removed from shared squad');
-
-  // W's own squad untouched.
-  const w = await getSquadRaw(env, wSquad.id);
-  assert.deepEqual(w.members, [IDS.alice]);
-
-  // sqmember index: W now lists all three; R's index is cleared.
-  const wIds = JSON.parse(env.TOTALS.store.get('sqmember:' + IDS.alice).value);
-  assert.equal(new Set(wIds).size, 3, 'canonical indexes all three squads, deduped');
-  assert.equal(env.TOTALS.store.get('sqmember:' + IDS.bob), undefined, 'alias squad index removed');
-
-  // The alias machine can now manage W's squads (acts as the one identity).
-  const mine = await (await handleSquadsMine(post('/squads/mine', { instanceId: IDS.bob }), env)).json();
-  assert.equal(mine.squads.length, 3, 'alias sees the canonical\'s squads');
-  // ...and with the canonical's ownership: `owner` must track the stored
-  // ownerId against the CANONICAL id (not the calling machine's). W owns all
-  // three after the merge — R's solo squad by transfer — so the alias is the
-  // owner of every one of them.
-  for (const s of mine.squads) {
-    const stored = await getSquadRaw(env, s.id);
-    assert.equal(s.owner, stored.ownerId === IDS.alice, `owner flag matches stored ownership (${s.name})`);
-  }
-  assert.deepEqual(
-    new Set(mine.squads.filter((s) => s.owner).map((s) => s.id)),
-    new Set([wSquad.id, rSquad.id, shared.id]),
-    'alias is reported as owner of all three squads, incl. the transferred one',
-  );
-});
-
 test('rate-limit keys stay on the original machine id after a merge', async () => {
   const env = makeEnv();
   await seedProfile(env, IDS.alice, 'rl', { tokens: 100 });
@@ -673,14 +470,14 @@ test('rate-limit keys stay on the original machine id after a merge', async () =
   await seedProfile(env, IDS.bob, 'rl2', { tokens: 50 });
   await pairClaim(env, IDS.bob, 'rlGH'); // bob → alias of alice
 
-  // A squad-create from the alias rate-keys on the ORIGINAL id (bob), not the
-  // canonical (alice), so alice's own create budget is untouched.
-  env.TOTALS.store.delete('rate:squad-create:' + IDS.alice);
-  env.TOTALS.store.delete('rate:squad-create:' + IDS.bob);
-  const r = await handleSquadCreate(post('/squad/create', { instanceId: IDS.bob, name: 'from alias' }), env);
+  // A link-code mint from the alias rate-keys on the ORIGINAL id (bob), not
+  // the canonical (alice), so alice's own mint budget is untouched.
+  env.TOTALS.store.delete('rate:pair-start:' + IDS.alice);
+  env.TOTALS.store.delete('rate:pair-start:' + IDS.bob);
+  const r = await handlePairStart(post('/pair/start', { instanceId: IDS.bob }), env);
   assert.equal(r.status, 200, await r.clone().text());
-  assert.ok(env.TOTALS.store.get('rate:squad-create:' + IDS.bob), 'rate marker on the original machine id');
-  assert.equal(env.TOTALS.store.get('rate:squad-create:' + IDS.alice), undefined, 'canonical id not rate-marked');
+  assert.ok(env.TOTALS.store.get('rate:pair-start:' + IDS.bob), 'rate marker on the original machine id');
+  assert.equal(env.TOTALS.store.get('rate:pair-start:' + IDS.alice), undefined, 'canonical id not rate-marked');
 });
 
 test('publicProfile leaks neither the machines map nor instanceIds', async () => {

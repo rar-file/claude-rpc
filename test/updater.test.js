@@ -104,3 +104,64 @@ test('checkForUpdate: an unwritable global folder is a notice, never an install 
   assert.equal(installs, 0);
   assert.equal(readUpdateState(statePath).lastPlan.action, 'notify', 'the reason is kept for `update status`');
 });
+
+import { createHash } from 'node:crypto';
+import { writeFileSync as wfs, readFileSync as rfs, readdirSync } from 'node:fs';
+import { checksumFor, installPackaged, packagedAsset, packagedSelfUpdatable } from '../src/updater.js';
+import { canonicalIsNewer } from '../src/install.js';
+
+test('planUpdate: packaged installs only when it can replace its canonical exe', () => {
+  const base = { current: '1.10.0', latest: '1.10.1', auto: true, kind: 'packaged', cooldownMs: 0 };
+  assert.equal(planUpdate(base).action, 'notify');
+  assert.equal(planUpdate({ ...base, packagedOk: true }).action, 'install');
+  assert.equal(planUpdate({ ...base, packagedOk: true, auto: false }).action, 'notify');
+  assert.equal(planUpdate({ ...base, packagedOk: true, latest: '2.0.0' }).action, 'notify');
+});
+
+test('packagedAsset / packagedSelfUpdatable', () => {
+  assert.equal(packagedAsset('win32', 'x64'), 'claude-rpc.exe');
+  assert.equal(packagedAsset('darwin', 'arm64'), 'claude-rpc');
+  assert.equal(packagedAsset('linux', 'x64'), null);
+  assert.equal(packagedSelfUpdatable({ packaged: true, execPath: '/a/claude-rpc', canonical: '/a/claude-rpc', asset: 'claude-rpc' }), true);
+  assert.equal(packagedSelfUpdatable({ packaged: true, execPath: '/tmp/Downloads/claude-rpc', canonical: '/a/claude-rpc', asset: 'claude-rpc' }), false);
+  assert.equal(packagedSelfUpdatable({ packaged: false, execPath: '/a', canonical: '/a', asset: 'x' }), false);
+});
+
+test('checksumFor: sha256sum format, exact name match', () => {
+  const h = 'a'.repeat(64);
+  assert.equal(checksumFor(`${h}  claude-rpc.exe\n${'b'.repeat(64)}  claude-rpc-1.10.0-x64-setup.exe\n`, 'claude-rpc.exe'), h);
+  assert.equal(checksumFor(`${h} *claude-rpc\r\n`, 'claude-rpc'), h);
+  assert.equal(checksumFor(`${h}  claude-rpc.exe.blockmap\n`, 'claude-rpc.exe'), null);
+});
+
+test('installPackaged: verifies hash + --version before swapping; refuses otherwise', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'crpc-pkg-'));
+  const exe = join(dir, 'claude-rpc');
+  wfs(exe, 'OLD');
+  const bin = Buffer.from('NEW-BINARY');
+  const good = createHash('sha256').update(bin).digest('hex');
+  const fetcher = (sums) => async (url) => (url.endsWith('SHA256SUMS') ? Buffer.from(sums) : bin);
+  const ok = await installPackaged('1.10.1', { exe, asset: 'claude-rpc', base: 'x', fetchFn: fetcher(`${good}  claude-rpc\n`), runVersion: async () => '1.10.1' });
+  assert.equal(ok.ok, true, ok.output);
+  assert.equal(rfs(exe, 'utf8'), 'NEW-BINARY');
+
+  wfs(exe, 'OLD');
+  const bad = await installPackaged('1.10.1', { exe, asset: 'claude-rpc', base: 'x', fetchFn: fetcher(`${'0'.repeat(64)}  claude-rpc\n`), runVersion: async () => '1.10.1' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.output, /checksum mismatch/);
+  assert.equal(rfs(exe, 'utf8'), 'OLD');
+
+  const noSums = await installPackaged('1.10.1', { exe, asset: 'claude-rpc', base: 'x', fetchFn: async () => { throw new Error('HTTP 404'); }, runVersion: async () => '1.10.1' });
+  assert.equal(noSums.ok, false);
+
+  const wrongVer = await installPackaged('1.10.1', { exe, asset: 'claude-rpc', base: 'x', fetchFn: fetcher(`${good}  claude-rpc\n`), runVersion: async () => '1.9.0' });
+  assert.equal(wrongVer.ok, false);
+  assert.equal(rfs(exe, 'utf8'), 'OLD');
+  assert.deepEqual(readdirSync(dir), ['claude-rpc'], 'no .new left behind');
+});
+
+test('canonicalIsNewer: setup never downgrades a self-updated canonical exe', () => {
+  assert.equal(canonicalIsNewer('1.10.1', '1.10.0'), true);
+  assert.equal(canonicalIsNewer('1.10.0', '1.10.0'), false);
+  assert.equal(canonicalIsNewer('1.9.9', '1.10.0'), false);
+});

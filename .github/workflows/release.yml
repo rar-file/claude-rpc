@@ -194,6 +194,14 @@ jobs:
             \) -exec cp {} release/ \;
           ls -la release
 
+      - name: Checksums
+        # The packaged CLI's self-updater (src/updater.js installPackaged)
+        # refuses any binary that is not listed here with a matching hash.
+        run: |
+          cd release
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:

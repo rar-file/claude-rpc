@@ -31,11 +31,6 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://claude-rpc.com/squads</loc>
-    <lastmod>2026-06-16</lastmod><changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
     <loc>https://claude-rpc.com/examples</loc>
     <lastmod>2026-06-06</lastmod><changefreq>monthly</changefreq>
     <priority>0.5</priority>

@@ -4,6 +4,19 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+
+- **The Windows exe and the macOS binary now update themselves.** Until now only npm installs auto-updated. The standalone `claude-rpc.exe`, and the copy the desktop app installs, only wrote "update available" to a log nobody reads, so they stayed on whatever version you first installed. The daemon now downloads the new binary from the GitHub release, checks it against the release's SHA256SUMS, test-runs it, swaps it in and restarts on it. `claude-rpc update off` turns it off. It starts working from this release onward, because older releases have no checksums.
+- Re-running setup from an older desktop app no longer downgrades a binary that has already updated itself.
+
+**Removed**
+
+- **Squads.** Private weekly mini-boards are gone from the CLI, the website and the worker. `claude-rpc squad` no longer exists, the `/squad*` worker routes are retired, and old `/squads` links redirect to the leaderboard. Squad data has been deleted.
+
+**Changed**
+
+- The anonymous community report now also sends how claude-rpc was installed, how its last auto-update went, and the names (only) of claude-rpc commands used in the last 7 days, so effort goes to the features people actually use. Details are in SECURITY.md. `claude-rpc community off` turns the whole report off.
+
 ## [1.9.0] - 2026-11-18
 
 **Fixed**

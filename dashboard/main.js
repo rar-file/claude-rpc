@@ -137,6 +137,7 @@ function runCli(args, opts = {}) {
       cwd: cli.cwd || process.cwd(),
       windowsHide: true,
       detached: opts.detached || false,
+      env: { ...process.env, CLAUDE_RPC_DESKTOP: '1' },   // feature-usage stamp ('desktop')
     });
     if (opts.detached) child.unref();
     let out = '';
@@ -177,7 +178,7 @@ async function ensureServe() {
       stdio: 'ignore',
       detached: true,
       windowsHide: true,
-      env: { ...process.env, CLAUDE_RPC_NO_OPEN: '1' },
+      env: { ...process.env, CLAUDE_RPC_NO_OPEN: '1', CLAUDE_RPC_DESKTOP: '1' },
     });
     child.on('error', () => {});
     child.on('exit', () => { if (serveChild === child) serveChild = null; });

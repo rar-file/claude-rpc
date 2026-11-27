@@ -54,7 +54,6 @@
     text-decoration: none; box-shadow: 3px 3px 0 rgba(43,39,34,0.1); display: inline-flex; align-items: center; gap: 7px; }
   .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--grass); }
   a.chip:hover, button.chip:hover { background: var(--rust-pale); cursor: pointer; }
-  .sq-chip { font-family: var(--font-mono); font-size: 0.74rem; color: var(--rust-3); text-decoration: underline; text-underline-offset: 3px; margin-left: 10px; }
 
   .tabs { display: flex; gap: 10px; flex-wrap: wrap; margin: 30px 0 34px; }
   .tab { font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; cursor: pointer;
@@ -144,7 +143,6 @@
     <div class="sn-links">
       <a href="/docs">docs</a>
       <a href="/leaderboard" aria-current="page">leaderboard</a>
-      <a href="/squads">squads</a>
       <a href="/community">community</a>
       <a href="/get?s=site">get claude-rpc</a>
       <a href="/wrapped">wrapped</a>
@@ -167,8 +165,7 @@
     <div class="toolrow">
       <span class="chip"><span class="dot"></span> <span id="updated">loading…</span></span>
       <a class="chip" id="loginLink" href="#">log in with GitHub →</a>
-      <span class="chip" id="acctIn" hidden>@<span id="acctGh"></span><span id="mySquads"></span></span>
-      <a class="chip" href="/squads">squads · race your friends →</a>
+      <span class="chip" id="acctIn" hidden>@<span id="acctGh"></span></span>
     </div>
 
     <div class="tabs" id="tabs">
@@ -200,7 +197,6 @@
   <footer>
     <a href="/">claude-rpc.com</a>
     <a href="/community">community</a>
-    <a href="/squads">squads</a>
     <a href="/blog">posts</a>
     <a href="https://github.com/rar-file/claude-rpc">github</a>
   </footer>
@@ -332,7 +328,7 @@
     setTimeout(() => { btn.textContent = 'copy'; }, 1500);
   };
 
-  // ── Account / squads ────────────────────────────────────────────────────
+  // ── Account ───────────────────────────────────────────────────────────
   // Session token arrives in the URL hash after the GitHub OAuth round-trip,
   // is stowed in localStorage, and only ever carries a public GitHub login.
   function captureToken() {
@@ -359,14 +355,6 @@
     document.getElementById('acctGh').textContent = me.githubUser;
     document.getElementById('acctIn').hidden = false;
 
-    if (me.linked) {
-      try {
-        const mine = await fetch(`${WORKER}/squads/mine`, { method: 'POST', headers: auth }).then((r) => r.json());
-        document.getElementById('mySquads').innerHTML = (mine.squads || [])
-          .map((s) => `<a class="sq-chip" href="/squad/${esc(s.id)}">${esc(s.name)} (${s.members})</a>`)
-          .join('');
-      } catch { /* chips are sugar */ }
-    }
   }
   initAccount();
 </script>

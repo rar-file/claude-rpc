@@ -2,7 +2,7 @@
 
 The community layer is a single Cloudflare Worker ([`worker/src/index.js`](../worker/src/index.js))
 backed by one KV namespace. It holds anonymous community totals, the opt-in
-public leaderboard, GitHub-verified profiles, squads (private mini-boards),
+public leaderboard, GitHub-verified profiles,
 referral counters, and the live README badge/card images.
 
 Production base URL: `https://claude-rpc-totals.claude-rpc.workers.dev`
@@ -158,26 +158,6 @@ Response:
 ```
 Cache: `max-age=60`.
 
-### `GET /squad?id=<id>`
-Public standings for one squad (weekly deltas + lifetime). Knowing the
-unguessable `id` grants viewing; the invite code never appears here. Weekly
-baselines reset Monday 00:00 UTC and form lazily on first read of a new week.
-
-Response (abridged):
-```json
-{
-  "schemaVersion": 1,
-  "squad": { "id": "abc123...", "name": "Friends", "members": 3, "week": "2026-W24", "createdAt": 0 },
-  "standings": [ { "rank": 1, "handle": "...", "owner": true, "weekTokens": 0, "weekSessions": 0, "weekActiveMs": 0, "tokens": 0, "sessions": 0, "activeMs": 0, "streak": 0 } ],
-  "ts": 0
-}
-```
-`404` for an unknown id. Cache: `max-age=30`.
-
-### `GET /squad/bycode?code=<code>`
-Minimal join-page preview for an invite code (`SQ-XXXXXX`): `{ squad: { id, name, members } }`.
-`404` if the code matches no squad.
-
 ### `GET /refs.json`
 Referral breakdown by allowlisted source: `{ schemaVersion, refs: { discord: 12, ... }, total, ts }`.
 Cache: `max-age=60`.
@@ -218,24 +198,18 @@ scoped per route.
 
 | Limit | Routes |
 | ----- | ------ |
-| per-IP **and** per-instance | `/report`, `/profile`, `/wrapped`, `/squad/create`, `/pair/start` (the per-instance window applies on the `instanceId` path, not to Bearer sessions) |
-| per-IP only | `/verify/start`, `/verify/check`, `/squad/join`, `/pair/claim` |
-| none | `/squad/leave`, `/squad/update`, `/squads/mine` |
+| per-IP **and** per-instance | `/report`, `/profile`, `/wrapped`, `/pair/start` (the per-instance window applies on the `instanceId` path, not to Bearer sessions) |
+| per-IP only | `/verify/start`, `/verify/check`, `/pair/claim` |
 
 | Route | Body (key fields) | What it does |
 | ----- | ----------------- | ------------ |
-| `POST /report` | `instanceId`, `sessionsDelta`, `tokensDelta`, `version`, `osFamily` | Add anonymous community deltas. This is the **entire telemetry payload** — see [`validateReport`](../worker/src/index.js) and [`SECURITY.md`](../SECURITY.md). |
+| `POST /report` | `instanceId`, `sessionsDelta`, `tokensDelta`, `version`, `osFamily`, `install?`, `upd?`, `feat?` | Add anonymous community deltas. This is the **entire telemetry payload** — see [`validateReport`](../worker/src/index.js) and [`SECURITY.md`](../SECURITY.md). |
 | `POST /profile` | `instanceId`, `handle`, `tokens?`, `sessions?`, `activeMs?`, `streak?`, `displayName?`, `daily?`, `version`, `osFamily` | Upsert a public leaderboard profile (absolute totals, clamped). `verified`/`githubUser` are set only by the verify/link flow, never the client. `daily` is `{ end: 'YYYY-MM-DD', tokens: number[], activeMin: number[] }` (oldest → newest, ≤371 days, last value = `end`), stored per machine for `/heatmap` and `/stats`. A malformed `daily` is dropped, never a 400. Omitting it keeps the stored series; `null` clears it. Never returned by `GET /profile`. |
 | `POST /wrapped` | `instanceId`, `year`, `wrapped` (allowlisted blob — see `GET /wrapped`) | Publish a Claude Wrapped year-in-review under the caller's published profile handle (403 without one). Opt-in one-shot (`claude-rpc wrapped --publish`); values are clamped, unknown fields dropped. Each machine of a linked identity publishes its own slice: a publish replaces only that machine's slice, and `GET /wrapped` serves the merge of all of them. Returns the public page URL. |
 | `POST /verify/start` | `instanceId`, `githubUser?` | Issue a one-time gist-verification token. |
 | `POST /verify/check` | `instanceId`, optional `gistId`, `resumed`, `pendingSince` | Confirm the token appears in a public gist; grants the verified check (merges into the canonical identity if one exists). With `gistId` the worker reads that gist directly (the CLI always sends it); without it, it falls back to scanning the public gists of the `githubUser` hint given to `/verify/start` (no hint → `422`). `resumed: true` marks a verification completing an earlier consent (the CLI's background retry); the internal `verifiedAt` stamp is then back-dated to `pendingSince` (ms epoch), bounded to [profile `createdAt` − 2 days, now], or to `createdAt` when omitted. |
 | `POST /pair/start` | Bearer session **or** verified `instanceId` | Mint a one-time machine-link code (10-min TTL). |
 | `POST /pair/claim` | `instanceId`, `code` | Claim a link code on a new machine; grants the same verified check and merges machines into one identity. A machine with no profile anywhere gets one **minted on the spot** (verified, handle = the GitHub login, suffixed on collision; `created: true` in the response) — this is what makes `setup --link <code>` a one-liner. |
-| `POST /squad/create` | session/`instanceId`, `name` | Create a squad; returns id + invite code. |
-| `POST /squad/join` | session/`instanceId`, `code` | Join via invite code. |
-| `POST /squad/leave` | session/`instanceId`, `squadId` | Leave (ownership transfers, or the squad dissolves when empty). |
-| `POST /squad/update` | owner session/`instanceId`, `squadId`, `name?` / `regenCode?` / `removeMember?` | Owner tools. |
-| `POST /squads/mine` | session **or** `instanceId` | List the caller's squads. |
 
 `OPTIONS` on any route returns `204` with CORS preflight headers.
 
@@ -244,7 +218,7 @@ scoped per route.
 ## What is NOT a contract
 
 The KV storage layout behind these routes (key names like `total:counters`,
-`pf:<id>`, `handle:<h>`, `board:index`, `squad:*`, `alias:<id>`, `gh:<login>`,
+`pf:<id>`, `handle:<h>`, `board:index`, `alias:<id>`, `gh:<login>`,
 the rate-limit and seen keys) is an **internal implementation detail** and may
 change between releases. Consume the HTTP responses, never the KV. The exact
 pixels of the `*.svg` images (colors, layout) are presentation, not contract —

@@ -8,17 +8,26 @@
 // is never touched: those get a one-line "update available" with the right
 // command. A new MAJOR is never installed unattended.
 //
+// The packaged binary (claude-rpc.exe / the macOS arm64 binary — what the
+// desktop app and the standalone download install as the canonical exe) also
+// self-updates since 1.10: it downloads the release asset from GitHub, checks
+// it against the release's SHA256SUMS, test-runs it, and swaps it in place. A
+// release without SHA256SUMS (anything before 1.10) is never installed.
+//
 // Pure decision functions up top (unit-tested); side effects below.
 
-import { readFileSync, writeFileSync, mkdirSync, accessSync, constants as fsConstants } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, accessSync, renameSync, chmodSync, unlinkSync, existsSync, constants as fsConstants } from 'node:fs';
 import { join, dirname, delimiter } from 'node:path';
-import { STATE_DIR, ROOT, IS_PACKAGED, IS_NPM_INSTALL, IS_NPX } from './paths.js';
+import { createHash } from 'node:crypto';
+import { STATE_DIR, ROOT, IS_PACKAGED, IS_NPM_INSTALL, IS_NPX, CANONICAL_EXE } from './paths.js';
 
 export const UPDATE_STATE_PATH = join(STATE_DIR, 'update.json');
 export const REGISTRY_URL = 'https://registry.npmjs.org/claude-rpc/latest';
 const RETRY_FAILED_MS = 24 * 3_600_000;   // don't hammer a version that failed to install
 const COOLDOWN_MS = 2 * 3_600_000;        // a release must be seen this long before it's installed — a yank window
 const INSTALL_TIMEOUT_MS = 180_000;
+export const RELEASE_BASE = 'https://github.com/rar-file/claude-rpc/releases/download';
+const MAX_ASSET_BYTES = 250 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 8_000;
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;   // no prereleases: only stable tags are ever considered
@@ -60,14 +69,31 @@ export function updateCommand(kind) {
   }
 }
 
+// The release asset a packaged build of this platform updates from, or null
+// when no prebuilt binary is published for it (those only get a notice).
+export function packagedAsset(platform = process.platform, arch = process.arch) {
+  if (platform === 'win32' && arch === 'x64') return 'claude-rpc.exe';
+  if (platform === 'darwin' && arch === 'arm64') return 'claude-rpc';
+  return null;
+}
+
+// Can this packaged process replace itself? Only when it IS the canonical exe
+// (the copy hooks + autostart launch) and a binary exists for this platform.
+export function packagedSelfUpdatable({ packaged = IS_PACKAGED, execPath = process.execPath, canonical = CANONICAL_EXE, asset = packagedAsset() } = {}) {
+  if (!packaged || !asset) return false;
+  const norm = (x) => (process.platform === 'win32' ? String(x).toLowerCase() : String(x));
+  return norm(execPath) === norm(canonical);
+}
+
 // → { action: 'none' | 'notify' | 'install', reason }
-export function planUpdate({ current, latest, auto = true, kind, writable = true, failed = null, seen = null, cooldownMs = COOLDOWN_MS, now = Date.now() }) {
+export function planUpdate({ current, latest, auto = true, kind, writable = true, failed = null, seen = null, cooldownMs = COOLDOWN_MS, now = Date.now(), packagedOk = false }) {
   if (!isNewer(latest, current)) return { action: 'none', reason: 'up to date' };
-  if (kind !== 'npm-global') return { action: 'notify', reason: `installed via ${kind}` };
+  const selfUpdating = kind === 'npm-global' || (kind === 'packaged' && packagedOk);
+  if (!selfUpdating) return { action: 'notify', reason: `installed via ${kind}` };
   if (!auto) return { action: 'notify', reason: 'auto-update is off' };
   // A root-owned global (system node, `sudo npm i -g`) fails with EACCES every
   // single attempt — say so once instead of failing silently every day.
-  if (!writable) return { action: 'notify', reason: 'the global npm folder needs admin rights — update manually' };
+  if (!writable) return { action: 'notify', reason: kind === 'packaged' ? 'the install folder is not writable — update manually' : 'the global npm folder needs admin rights — update manually' };
   if (!sameMajor(latest, current)) return { action: 'notify', reason: 'new major version — update manually' };
   if (failed && failed.version === latest && now - failed.at < RETRY_FAILED_MS) {
     return { action: 'notify', reason: 'last install attempt failed — retrying later' };
@@ -121,6 +147,67 @@ export async function installVersion(version) {
   });
 }
 
+// Pure: the hex digest SHA256SUMS lists for `name` (sha256sum format:
+// "<hex>  <name>" or "<hex> *<name>"), or null.
+export function checksumFor(sums, name) {
+  for (const line of String(sums || '').split(/\r?\n/)) {
+    const m = /^([0-9a-f]{64})\s+\*?(.+?)\s*$/i.exec(line);
+    if (m && m[2] === name) return m[1].toLowerCase();
+  }
+  return null;
+}
+
+async function fetchBuffer(url, { timeoutMs, maxBytes }) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url.split('/').slice(-2).join('/')}`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > maxBytes) throw new Error('download too large');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > maxBytes) throw new Error('download too large');
+  return buf;
+}
+
+// Replace the packaged canonical exe with release `version`. Resolves
+// { ok, output }. Nothing is swapped unless the download matches SHA256SUMS
+// AND the new binary answers `--version` with exactly `version`. Windows can't
+// overwrite a running exe but can rename it, so the running copy is moved to
+// .old-<ts> (setup's sweepStaleCanonicalBackups removes it later).
+export async function installPackaged(version, { exe = CANONICAL_EXE, asset = packagedAsset(), base = RELEASE_BASE, fetchFn = fetchBuffer, runVersion = runExeVersion } = {}) {
+  if (!parseVersion(version)) return { ok: false, output: 'bad version' };
+  if (!asset) return { ok: false, output: 'no prebuilt binary for this platform' };
+  const tmp = `${exe}.new`;
+  try {
+    const sums = (await fetchFn(`${base}/v${version}/SHA256SUMS`, { timeoutMs: 15_000, maxBytes: 64 * 1024 })).toString('utf8');
+    const want = checksumFor(sums, asset);
+    if (!want) return { ok: false, output: `SHA256SUMS for v${version} has no entry for ${asset}` };
+    const bin = await fetchFn(`${base}/v${version}/${asset}`, { timeoutMs: INSTALL_TIMEOUT_MS, maxBytes: MAX_ASSET_BYTES });
+    const got = createHash('sha256').update(bin).digest('hex');
+    if (got !== want) return { ok: false, output: `checksum mismatch for ${asset} (got ${got.slice(0, 12)}…, want ${want.slice(0, 12)}…)` };
+    writeFileSync(tmp, bin);
+    if (process.platform !== 'win32') chmodSync(tmp, 0o755);
+    const said = await runVersion(tmp);
+    if (said !== version) throw new Error(`downloaded binary reports ${said || 'nothing'}, expected ${version}`);
+    if (process.platform === 'win32' && existsSync(exe)) renameSync(exe, `${exe}.old-${Date.now()}`);
+    renameSync(tmp, exe);
+    return { ok: true, output: `replaced ${exe}` };
+  } catch (e) {
+    try { unlinkSync(tmp); } catch { /* never written */ }
+    return { ok: false, output: String(e?.message || e) };
+  }
+}
+
+// `<exe> --version` → "1.2.3" or null.
+export async function runExeVersion(exe) {
+  const { execFile } = await import('node:child_process');
+  return new Promise((resolve) => {
+    execFile(exe, ['--version'], { timeout: 20_000, windowsHide: true }, (err, stdout) => {
+      if (err) return resolve(null);
+      const m = /(\d+\.\d+\.\d+)/.exec(String(stdout));
+      resolve(m ? m[1] : null);
+    });
+  });
+}
+
 // Can this process replace its own package? (npm writes the new copy into the
 // folder that holds ours: …/lib/node_modules on POSIX, %AppData%\npm\node_modules.)
 export function installDirWritable(root = ROOT) {
@@ -138,7 +225,7 @@ export function installedVersion(root = ROOT) {
 // One check cycle. Returns { plan, latest, installed }. `install`, `verify`
 // and `writable` are injectable for tests; callers restart the daemon when
 // `installed` is true.
-export async function checkForUpdate({ current, auto, kind = installKind(), fetchLatestFn = fetchLatest, install = installVersion, verify = (v) => installedVersion() === v, writable = installDirWritable, now = Date.now(), cooldownMs = COOLDOWN_MS, statePath = UPDATE_STATE_PATH } = {}) {
+export async function checkForUpdate({ current, auto, kind = installKind(), packagedOk = kind === 'packaged' && packagedSelfUpdatable(), fetchLatestFn = fetchLatest, install = kind === 'packaged' ? installPackaged : installVersion, verify = kind === 'packaged' ? () => true : (v) => installedVersion() === v, writable = kind === 'packaged' ? () => installDirWritable(CANONICAL_EXE) : installDirWritable, now = Date.now(), cooldownMs = COOLDOWN_MS, statePath = UPDATE_STATE_PATH } = {}) {
   const latest = await fetchLatestFn();
   writeUpdateState({ checkedAt: now, ...(latest ? { latest } : {}) }, statePath);
   if (!latest) return { plan: { action: 'none', reason: 'registry unreachable' }, latest: null, installed: false };
@@ -147,7 +234,8 @@ export async function checkForUpdate({ current, auto, kind = installKind(), fetc
     writeUpdateState({ seen: { version: latest, at: now } }, statePath);
     state = readUpdateState(statePath);
   }
-  const plan = planUpdate({ current, latest, auto, kind, writable: kind === 'npm-global' ? writable() : true, failed: state.failed || null, seen: state.seen || null, cooldownMs, now });
+  const selfUpdating = kind === 'npm-global' || (kind === 'packaged' && packagedOk);
+  const plan = planUpdate({ current, latest, auto, kind, packagedOk, writable: selfUpdating ? writable() : true, failed: state.failed || null, seen: state.seen || null, cooldownMs, now });
   writeUpdateState({ lastPlan: { action: plan.action, reason: plan.reason, latest, at: now } }, statePath);
   if (plan.action !== 'install') return { plan, latest, installed: false };
   const res = await install(latest);

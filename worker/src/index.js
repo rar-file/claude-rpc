@@ -14,16 +14,9 @@
 //   GET  /auth/login     — start the GitHub OAuth dance (web login)
 //   GET  /auth/callback  — OAuth redirect target → session token → site
 //   GET  /auth/me        — who am I + linked profile (Bearer session)
-//   POST /squad/create   — make a private mini-leaderboard (squad)
-//   POST /squad/join     — join via invite code
-//   POST /squad/leave    — leave (ownership transfers / squad dissolves)
-//   POST /squad/update   — owner tools: rename, regenerate code, remove member
-//   POST /squads/mine    — list my squads (Bearer session or instanceId)
 //   POST /pair/start     — mint a one-time link code (web session OR verified machine)
 //   POST /pair/claim     — claim a code from a machine → verified ✓ (merges into
 //                          the canonical identity when one exists)
-//   GET  /squad?id=      — public standings (weekly + lifetime)
-//   GET  /squad/bycode?code= — minimal preview for the join page
 //   GET  /sessions.svg   — shields-style community badge for the README
 //   GET  /tokens.svg     — same, for tokens
 //   GET  /badge/<handle>.svg   — live per-user badge (?metric=tokens|sessions|hours|streak)
@@ -44,10 +37,10 @@
 //   total:counters       {sessions, tokens} community totals, one JSON value
 //                        (legacy total:sessions / total:tokens are read only,
 //                        as the seed before the first combined write)
-//   seen:<instanceId>    last-seen {ts, version, osFamily}, 30d TTL, refreshed
+//   seen:<instanceId>    last-seen {ts, version, osFamily, install?, upd?, feat?}, 30d TTL, refreshed
 //                        at most daily (active-install marker)
 //   rate:<scope>:<instanceId> — per-instance limiter marker, 60s TTL
-//                        (scopes: report, profile, wrapped, squad-create, pair-start)
+//                        (scopes: report, profile, wrapped, pair-start)
 //   rate:ip:<ip>:<window>     — per-IP fixed-window counter, 60s TTL
 //   ref:<source>         referral counter per allowlisted source
 //   pf:<instanceId>      profile JSON (per-machine slices + summed totals);
@@ -58,8 +51,6 @@
 //   board:index          one blob: {instanceId: boardEntry} for the leaderboard
 //   wrapped:<id>:<year>  Wrapped record (per-machine slices + merged), ~14mo TTL
 //   gh:<login>           GitHub login → verified instanceId (web login link)
-//   squad:<id> / sqcode:<code> / sqmember:<instanceId> / sqbase:<id>:<week>
-//                        (weekly baselines carry a 35d TTL)
 //   pair:<code>          one-time link code → GitHub login, 10min TTL
 //
 // No PII is persisted beyond public GitHub logins users explicitly verify.
@@ -115,7 +106,7 @@ const IP_RATE_KEY        = (ip, win) => `rate:ip:${ip}:${win}`;
 // tied to a person. Stored as `ref:<source>`.
 const REF_SOURCES = new Set([
   'discord',     // the presence-card button
-  'squad',       // squad invite/join pages — the friend-recruitment loop
+  'squad',       // retired squad pages — kept so the historic counter stays readable
   'vscode',      // the VS Code extension's onboarding menu
   'wrapped',     // Claude Wrapped share
   'card',        // poster / calendar / profile / session card footers
@@ -166,6 +157,28 @@ export function validateReport(body) {
   if (typeof body.version !== 'string' || body.version.length > 32) return 'version missing or too long';
   if (typeof body.osFamily !== 'string' || !/^(linux|darwin|win32)$/.test(body.osFamily)) return 'osFamily invalid';
   return null;
+}
+
+// Optional usage facts on /report (1.10+). Never a reason to reject a report:
+// anything off-allowlist is simply dropped. Mirrors src/feature-usage.js.
+const INSTALL_KINDS = new Set(['npm-global', 'npx', 'brew', 'packaged', 'dev']);
+const UPDATE_OUTCOMES = new Set(['ok', 'off', 'manual', 'perm', 'failed', 'pending', 'unknown']);
+const FEATURE_NAMES = new Set([
+  'tui', 'desktop', 'setup', 'uninstall', 'start', 'stop', 'restart', 'status', 'dump', 'today', 'week',
+  'projects', 'project', 'compare', 'usage', 'serve', 'settings', 'preview', 'vars', 'scan', 'rescan',
+  'backfill', 'insights', 'recap', 'badge', 'card', 'github-stat', 'statusline', 'calendar',
+  'session-card', 'readme', 'mcp', 'wrapped', 'share', 'statcards', 'completion', 'pause', 'resume',
+  'export', 'private', 'public', 'privacy', 'community', 'update', 'profile', 'link', 'doctor', 'tail',
+]);
+export function usageFields(body) {
+  const out = {};
+  if (INSTALL_KINDS.has(body?.install)) out.install = body.install;
+  if (UPDATE_OUTCOMES.has(body?.upd)) out.upd = body.upd;
+  if (Array.isArray(body?.feat)) {
+    const feat = [...new Set(body.feat.filter((f) => typeof f === 'string' && FEATURE_NAMES.has(f)))].sort().slice(0, 64);
+    out.feat = feat;
+  }
+  return out;
 }
 
 // ── KV helpers ─────────────────────────────────────────────────────────
@@ -290,7 +303,7 @@ export async function handleReport(request, env) {
   if (!seenFresh) {
     await env.TOTALS.put(
       `seen:${body.instanceId}`,
-      JSON.stringify({ ts: Date.now(), version: body.version, osFamily: body.osFamily }),
+      JSON.stringify({ ts: Date.now(), version: body.version, osFamily: body.osFamily, ...usageFields(body) }),
       { expirationTtl: SEEN_TTL_SECONDS },
     );
   }
@@ -1562,7 +1575,7 @@ export async function handleAuthCallback(url, env, fetchImpl = fetch) {
   return Response.redirect(dest, 302);
 }
 
-// Bearer → GitHub login, or null. Shared by /auth/me and the squad routes.
+// Bearer → GitHub login, or null. Shared by /auth/me and /pair/start.
 async function sessionLogin(request, env) {
   const m = (request.headers.get('Authorization') || '').match(/^Bearer\s+(.+)$/i);
   if (!m || !env.SESSION_SECRET) return null;
@@ -1582,321 +1595,6 @@ export async function handleAuthMe(request, env) {
   });
 }
 
-// Resolve "who is making this request" to an instanceId. Two credentials:
-//   web — Bearer session → GitHub login → gh:<login> index
-//   CLI — body.instanceId (the same secret UUID the profile routes trust)
-// Both converge so every squad is co-ownable from either surface.
-//
-// `instanceId` is the CANONICAL identity (an aliased machine acts as the one
-// identity it was merged into, so any of a person's installs sees and manages
-// the same squads). `rateId` is the ORIGINAL pre-alias machine id — squad
-// per-instance limiters key on it so abuse bounds stay per machine. For the web
-// path the canonical id is the only id we have, so rateId mirrors it.
-async function resolveMemberId(request, env, body) {
-  const login = await sessionLogin(request, env);
-  if (login) {
-    const id = await resolveGithubInstance(env, login);
-    if (!id) {
-      return { error: jsonError(403, 'no verified claude-rpc profile is linked to this GitHub account — run `claude-rpc profile verify` once, then log in again') };
-    }
-    return { instanceId: id, rateId: id, via: 'session' };
-  }
-  if (body && isUuidish(body.instanceId)) {
-    const canonical = await resolveCanonical(env, body.instanceId);
-    return { instanceId: canonical, rateId: body.instanceId, via: 'instance' };
-  }
-  return { error: jsonError(401, 'authentication required') };
-}
-
-// ── Squads — private mini-leaderboards with weekly resets ────────────────
-//
-// A squad is a handful of people who know each other racing on weekly
-// deltas. Weekly scores need no cron: the first standings read of a new ISO
-// week snapshots every member's current lifetime totals as that week's
-// baseline; score = current − baseline. Numbers are the same self-reported,
-// clamped totals the public board uses — among friends, social accountability
-// is the verification.
-
-const SQUAD_KEY = (id) => `squad:${id}`;
-const SQUAD_CODE_KEY = (code) => `sqcode:${code}`;
-const SQUAD_MEMBER_KEY = (id) => `sqmember:${id}`;
-const SQUAD_BASE_KEY = (id, week) => `sqbase:${id}:${week}`;
-const SQUAD_MAX_MEMBERS = 20;
-const SQUAD_MAX_PER_USER = 5;
-const SQUAD_BASE_TTL_SECONDS = 35 * 24 * 60 * 60; // outlives its week comfortably
-const SQUAD_NAME_MAX = 40;
-
-// ISO week key in UTC ("2026-W24"). The reset moment is Monday 00:00 UTC for
-// everyone — a fixed global tick beats per-user timezones for a shared race.
-export function isoWeekKeyUTC(ts = Date.now()) {
-  const d = new Date(ts);
-  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7) + 3); // Thursday of this week
-  const firstThu = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
-  const week = 1 + Math.round(((t - firstThu) / 86_400_000 - 3 + ((firstThu.getUTCDay() + 6) % 7)) / 7);
-  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
-}
-
-function cleanSquadName(input) {
-  const n = cleanName(input);
-  return n ? n.slice(0, SQUAD_NAME_MAX) : null;
-}
-
-// Invite codes avoid ambiguous characters (0/O, 1/I/L). Same global-crypto
-// guard as randomHex: the Math.random fallback only exists for the Node 18
-// test floor (no global crypto) — the Workers runtime always takes WebCrypto.
-const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-function newInviteCode() {
-  let s = '';
-  const g = globalThis.crypto;
-  if (g?.getRandomValues) {
-    for (const b of g.getRandomValues(new Uint8Array(6))) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
-  } else {
-    for (let i = 0; i < 6; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-  }
-  return `SQ-${s}`;
-}
-
-function normCode(input) {
-  const c = String(input || '').trim().toUpperCase();
-  return /^SQ-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(c) ? c : null;
-}
-
-async function readJsonKey(env, key, fallback) {
-  const raw = await env.TOTALS.get(key);
-  if (!raw) return fallback;
-  try { return JSON.parse(raw); } catch { return fallback; }
-}
-
-async function getSquad(env, id) {
-  if (!/^[0-9a-f]{12}$/.test(String(id || ''))) return null;
-  return readJsonKey(env, SQUAD_KEY(id), null);
-}
-
-async function memberSquadIds(env, instanceId) {
-  const ids = await readJsonKey(env, SQUAD_MEMBER_KEY(instanceId), []);
-  return Array.isArray(ids) ? ids : [];
-}
-
-async function writeMemberSquads(env, instanceId, ids) {
-  // Dedup at the single write point: callers append (`[...mine, squad.id]`) and
-  // the membership guards check squad.members, not this index, so a re-join
-  // after index drift could otherwise accumulate duplicate squad ids here.
-  const uniq = [...new Set(ids)];
-  if (uniq.length) await env.TOTALS.put(SQUAD_MEMBER_KEY(instanceId), JSON.stringify(uniq));
-  else await env.TOTALS.delete(SQUAD_MEMBER_KEY(instanceId));
-}
-
-function baselineEntry(p) {
-  return { tokens: p?.tokens || 0, sessions: p?.sessions || 0, activeMs: p?.activeMs || 0 };
-}
-
-export async function handleSquadCreate(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return jsonError(400, 'invalid JSON'); }
-  if (!(await ipRateOk(env, clientIp(request)))) return jsonError(429, 'rate limited (ip)');
-  const who = await resolveMemberId(request, env, body);
-  if (who.error) return who.error;
-  // Creation is the spammable op, so it gets its own per-instance window.
-  // Keyed on the ORIGINAL machine id (who.rateId), so the abuse bound stays
-  // per machine even after machines merge into one identity.
-  // Join deliberately has no per-instance limiter — "create then immediately
-  // join a friend's squad" is a normal interactive minute; possession of an
-  // invite code plus the membership caps already bound join volume.
-  if (!(await rateOk(env, who.rateId, 'squad-create'))) return jsonError(429, 'rate limited');
-
-  const name = cleanSquadName(body.name);
-  if (!name) return jsonError(400, 'squad name required (1–40 printable chars)');
-  const prof = await getProfile(env, who.instanceId);
-  if (!prof) return jsonError(409, 'publish a profile first (claude-rpc profile on)');
-  const mine = await memberSquadIds(env, who.instanceId);
-  if (mine.length >= SQUAD_MAX_PER_USER) return jsonError(409, `you're already in ${SQUAD_MAX_PER_USER} squads — leave one first`);
-
-  const id = randomHex().slice(0, 12);
-  const code = newInviteCode();
-  const squad = { id, name, code, ownerId: who.instanceId, members: [who.instanceId], createdAt: Date.now() };
-  await env.TOTALS.put(SQUAD_KEY(id), JSON.stringify(squad));
-  await env.TOTALS.put(SQUAD_CODE_KEY(code), id);
-  await writeMemberSquads(env, who.instanceId, [...mine, id]);
-  return jsonOk({ ok: true, squad: { id, name, code, members: 1, owner: true } });
-}
-
-export async function handleSquadJoin(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return jsonError(400, 'invalid JSON'); }
-  if (!(await ipRateOk(env, clientIp(request)))) return jsonError(429, 'rate limited (ip)');
-  const who = await resolveMemberId(request, env, body);
-  if (who.error) return who.error;
-
-  const code = normCode(body.code);
-  if (!code) return jsonError(400, 'invite code invalid — looks like SQ-XXXXXX');
-  const id = await env.TOTALS.get(SQUAD_CODE_KEY(code));
-  const squad = id ? await getSquad(env, id) : null;
-  if (!squad || squad.code !== code) return jsonError(404, 'no squad for that code — ask for a fresh invite');
-  if (squad.members.includes(who.instanceId)) {
-    return jsonOk({ ok: true, squad: { id: squad.id, name: squad.name, members: squad.members.length, alreadyMember: true } });
-  }
-  const prof = await getProfile(env, who.instanceId);
-  if (!prof) return jsonError(409, 'publish a profile first (claude-rpc profile on)');
-  if (squad.members.length >= SQUAD_MAX_MEMBERS) return jsonError(409, 'squad is full');
-  const mine = await memberSquadIds(env, who.instanceId);
-  if (mine.length >= SQUAD_MAX_PER_USER) return jsonError(409, `you're already in ${SQUAD_MAX_PER_USER} squads — leave one first`);
-
-  // Squad membership is a best-effort read-modify-write of the whole squad blob
-  // (read above -> mutate squad.members -> write back), with no locking or
-  // compare-and-set — same race class as addInt. A concurrent join/leave on the
-  // SAME squad can interleave and clobber one another, silently losing a
-  // membership change. Unlike board:index (repaired at read time in
-  // handleLeaderboard) there is no read-time repair here, so the loss persists
-  // until the next write. Acceptable because squads are small and joins/leaves
-  // are human-paced and rare; true atomicity would mean moving the squad to a
-  // Durable Object. Same caveat applies to handleSquadLeave below.
-  squad.members.push(who.instanceId);
-  await env.TOTALS.put(SQUAD_KEY(squad.id), JSON.stringify(squad));
-  await writeMemberSquads(env, who.instanceId, [...mine, squad.id]);
-  // Mid-week joiner: anchor their baseline at join time so they race from 0,
-  // not from negative-infinity or their whole lifetime total.
-  try {
-    const week = isoWeekKeyUTC();
-    const baseKey = SQUAD_BASE_KEY(squad.id, week);
-    const base = await readJsonKey(env, baseKey, null);
-    if (base && !base[who.instanceId]) {
-      base[who.instanceId] = baselineEntry(prof);
-      await env.TOTALS.put(baseKey, JSON.stringify(base), { expirationTtl: SQUAD_BASE_TTL_SECONDS });
-    }
-  } catch { /* baseline forms on next standings read */ }
-  return jsonOk({ ok: true, squad: { id: squad.id, name: squad.name, members: squad.members.length } });
-}
-
-export async function handleSquadLeave(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return jsonError(400, 'invalid JSON'); }
-  const who = await resolveMemberId(request, env, body);
-  if (who.error) return who.error;
-  const squad = await getSquad(env, body.squadId);
-  if (!squad || !squad.members.includes(who.instanceId)) return jsonError(404, 'not a member of that squad');
-
-  // Same best-effort read-modify-write race as handleSquadJoin: no compare-and-set,
-  // so a concurrent join on this squad can clobber this removal (or vice-versa).
-  squad.members = squad.members.filter((m) => m !== who.instanceId);
-  const mine = (await memberSquadIds(env, who.instanceId)).filter((s) => s !== squad.id);
-  await writeMemberSquads(env, who.instanceId, mine);
-
-  if (squad.members.length === 0) {
-    await env.TOTALS.delete(SQUAD_KEY(squad.id));
-    await env.TOTALS.delete(SQUAD_CODE_KEY(squad.code));
-    return jsonOk({ ok: true, dissolved: true });
-  }
-  // Owner walked: the longest-standing remaining member inherits.
-  if (squad.ownerId === who.instanceId) squad.ownerId = squad.members[0];
-  await env.TOTALS.put(SQUAD_KEY(squad.id), JSON.stringify(squad));
-  return jsonOk({ ok: true, left: true });
-}
-
-export async function handleSquadUpdate(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return jsonError(400, 'invalid JSON'); }
-  const who = await resolveMemberId(request, env, body);
-  if (who.error) return who.error;
-  const squad = await getSquad(env, body.squadId);
-  if (!squad) return jsonError(404, 'no such squad');
-  if (squad.ownerId !== who.instanceId) return jsonError(403, 'owner only');
-
-  if (body.name !== undefined) {
-    const name = cleanSquadName(body.name);
-    if (!name) return jsonError(400, 'squad name invalid');
-    squad.name = name;
-  }
-  if (body.regenCode) {
-    await env.TOTALS.delete(SQUAD_CODE_KEY(squad.code));
-    squad.code = newInviteCode();
-    await env.TOTALS.put(SQUAD_CODE_KEY(squad.code), squad.id);
-  }
-  if (body.removeMember) {
-    const handle = normHandle(body.removeMember);
-    const target = handle ? await env.TOTALS.get(HANDLE_KEY(handle)) : null;
-    if (!target || !squad.members.includes(target)) return jsonError(404, 'no such member');
-    if (target === squad.ownerId) return jsonError(400, 'owner can leave, not self-remove');
-    squad.members = squad.members.filter((m) => m !== target);
-    const theirs = (await memberSquadIds(env, target)).filter((s) => s !== squad.id);
-    await writeMemberSquads(env, target, theirs);
-  }
-  await env.TOTALS.put(SQUAD_KEY(squad.id), JSON.stringify(squad));
-  return jsonOk({ ok: true, squad: { id: squad.id, name: squad.name, code: squad.code, members: squad.members.length } });
-}
-
-export async function handleSquadsMine(request, env) {
-  let body = null;
-  try { body = await request.json(); } catch { /* bearer-only callers send no body */ }
-  const who = await resolveMemberId(request, env, body);
-  if (who.error) return who.error;
-  const ids = await memberSquadIds(env, who.instanceId);
-  // Fetch the member's squads concurrently — one wall-clock round-trip instead
-  // of one serial KV get per squad (capped at SQUAD_MAX_PER_USER).
-  const fetched = await Promise.all(ids.map((id) => getSquad(env, id)));
-  const squads = [];
-  for (const s of fetched) {
-    if (!s || !s.members.includes(who.instanceId)) continue; // index drift — heal below
-    squads.push({ id: s.id, name: s.name, code: s.code, members: s.members.length, owner: s.ownerId === who.instanceId });
-  }
-  if (squads.length !== ids.length) {
-    try { await writeMemberSquads(env, who.instanceId, squads.map((s) => s.id)); } catch { /* heal next time */ }
-  }
-  return jsonOk({ squads });
-}
-
-// Public standings. Knowing the (unguessable) id grants viewing; the invite
-// code never appears here. Weekly baseline forms lazily on the first read of
-// a new week.
-export async function handleSquadGet(url, env) {
-  const squad = await getSquad(env, url.searchParams.get('id'));
-  if (!squad) return jsonError(404, 'no such squad');
-
-  // Fetch member profiles concurrently — one wall-clock round-trip instead of
-  // one serial KV get per member (squads cap at SQUAD_MAX_MEMBERS).
-  const profiles = new Map();
-  const fetched = await Promise.all(squad.members.map((m) => getProfile(env, m)));
-  squad.members.forEach((m, i) => { if (fetched[i]) profiles.set(m, fetched[i]); });
-  // Lazy prune: members whose profile expired (unverified 90d TTL) drop out.
-  if (profiles.size !== squad.members.length) {
-    squad.members = squad.members.filter((m) => profiles.has(m));
-    try {
-      if (squad.members.length === 0) {
-        await env.TOTALS.delete(SQUAD_KEY(squad.id));
-        await env.TOTALS.delete(SQUAD_CODE_KEY(squad.code));
-        return jsonError(404, 'no such squad');
-      }
-      if (!profiles.has(squad.ownerId)) squad.ownerId = squad.members[0];
-      await env.TOTALS.put(SQUAD_KEY(squad.id), JSON.stringify(squad));
-    } catch { /* prune retries next read */ }
-  }
-
-  const week = isoWeekKeyUTC();
-  const baseKey = SQUAD_BASE_KEY(squad.id, week);
-  let base = await readJsonKey(env, baseKey, null);
-  if (!base) {
-    base = {};
-    for (const [m, p] of profiles) base[m] = baselineEntry(p);
-    try { await env.TOTALS.put(baseKey, JSON.stringify(base), { expirationTtl: SQUAD_BASE_TTL_SECONDS }); } catch { /* re-derives next read */ }
-  }
-
-  const standings = [...profiles.entries()].map(([m, p]) => {
-    const b = base[m] || baselineEntry(p); // joined after snapshot → race from join point
-    return {
-      ...publicProfile(p),
-      owner: m === squad.ownerId,
-      weekTokens: Math.max(0, (p.tokens || 0) - (b.tokens || 0)),
-      weekSessions: Math.max(0, (p.sessions || 0) - (b.sessions || 0)),
-      weekActiveMs: Math.max(0, (p.activeMs || 0) - (b.activeMs || 0)),
-    };
-  }).sort((a, b) => b.weekTokens - a.weekTokens || b.tokens - a.tokens);
-  standings.forEach((row, i) => { row.rank = i + 1; });
-
-  return jsonOk({
-    squad: { id: squad.id, name: squad.name, members: standings.length, week, createdAt: squad.createdAt },
-    standings,
-  }, 'public, max-age=30');
-}
 
 // ── Multi-machine merge ──────────────────────────────────────────────────
 //
@@ -1904,36 +1602,11 @@ export async function handleSquadGet(url, env) {
 // DIFFERENT canonical profile C (and pf:C still exists), N is not a rival
 // identity — it's the same person's other install. Merge N into C instead of
 // letting N steal the web identity (the old last-write-wins bug). After a
-// merge, N is an alias of C: one board row, summed totals, shared squads.
-
-// Migrate N's squad memberships onto C. For each squad N belongs to: replace N
-// with C in the members list (dedupe if C is already there), repoint ownerId,
-// and union the squad id into C's membership index. Weekly baselines (sqbase,
-// keyed by instanceId) are left as-is: a missing slice for C simply anchors
-// fresh on the next standings read, which the existing code already tolerates.
-async function migrateSquadsToCanonical(env, fromId, toId) {
-  const fromSquads = await memberSquadIds(env, fromId);
-  if (!fromSquads.length) return;
-  for (const sid of fromSquads) {
-    const squad = await getSquad(env, sid);
-    if (!squad || !Array.isArray(squad.members)) continue;
-    if (squad.members.includes(fromId)) {
-      squad.members = squad.members.filter((m) => m !== fromId);
-      if (!squad.members.includes(toId)) squad.members.push(toId);
-    }
-    if (squad.ownerId === fromId) squad.ownerId = toId;
-    try { await env.TOTALS.put(SQUAD_KEY(sid), JSON.stringify(squad)); } catch { /* best-effort */ }
-  }
-  // Union fromId's squad ids into toId's index, then drop fromId's index.
-  const toSquads = await memberSquadIds(env, toId);
-  const union = [...new Set([...toSquads, ...fromSquads])];
-  try { await writeMemberSquads(env, toId, union); } catch { /* best-effort */ }
-  try { await writeMemberSquads(env, fromId, []); } catch { /* best-effort */ }
-}
+// merge, N is an alias of C: one board row, summed totals.
 
 // Fold machine N into canonical C: alias N→C, absorb N's existing pf:N totals
 // into C.machines[N], release N's handle, delete pf:N, drop N's board row and
-// refresh C's, and migrate N's squads. Idempotent enough to be safe on retry.
+// refresh C's. Idempotent enough to be safe on retry.
 async function mergeIntoCanonical(env, machineId, canonicalId, canonicalProfile) {
   const C = canonicalProfile;
   C.machines = ensureMachines(C, canonicalId);
@@ -1989,8 +1662,6 @@ async function mergeIntoCanonical(env, machineId, canonicalId, canonicalProfile)
     index[canonicalId] = boardEntry(C);
     await env.TOTALS.put(BOARD_INDEX_KEY, JSON.stringify(index));
   } catch { /* best-effort */ }
-
-  await migrateSquadsToCanonical(env, machineId, canonicalId);
 }
 
 // When a profile became verified. Normally "now". A client finishing a
@@ -2075,6 +1746,21 @@ function normPairCode(input) {
   return /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(c) ? c : null;
 }
 
+// Link codes avoid ambiguous characters (0/O, 1/I/L). Same global-crypto
+// guard as randomHex: the Math.random fallback only exists for the Node 18
+// test floor (no global crypto) — the Workers runtime always takes WebCrypto.
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+function newLinkCode() {
+  let s = '';
+  const g = globalThis.crypto;
+  if (g?.getRandomValues) {
+    for (const b of g.getRandomValues(new Uint8Array(6))) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  } else {
+    for (let i = 0; i < 6; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  }
+  return s;
+}
+
 export async function handlePairStart(request, env) {
   if (!(await ipRateOk(env, clientIp(request)))) return jsonError(429, 'rate limited (ip)');
   let login = await sessionLogin(request, env);
@@ -2086,7 +1772,7 @@ export async function handlePairStart(request, env) {
     try { body = await request.json(); } catch { /* no/invalid body → unauthenticated */ }
     if (!body || !isUuidish(body.instanceId)) return jsonError(401, 'log in first');
     // Minting is the spammable op — per-machine window, keyed on the
-    // ORIGINAL (pre-alias) id like squad-create, so bounds stay per machine.
+    // ORIGINAL (pre-alias) id, so bounds stay per machine.
     if (!(await rateOk(env, body.instanceId, 'pair-start'))) return jsonError(429, 'rate limited');
     const id = await resolveCanonical(env, body.instanceId);
     const prof = await getProfile(env, id);
@@ -2099,7 +1785,7 @@ export async function handlePairStart(request, env) {
   // minter's claimant to the SECOND minter's login. One extra read per mint.
   let code = null;
   for (let i = 0; i < 4 && !code; i++) {
-    const candidate = newInviteCode().slice(3); // 6 chars, same unambiguous alphabet
+    const candidate = newLinkCode();
     if (!(await env.TOTALS.get(PAIR_KEY(candidate)))) code = candidate;
   }
   if (!code) return jsonError(503, 'could not mint a unique code — try again');
@@ -2174,17 +1860,6 @@ export async function handlePairClaim(request, env) {
   return jsonOk({ ok: true, githubUser: login, handle: link.profile.handle, verified: true });
 }
 
-// Join-page preview: enough to render "you're joining <name> (n members)",
-// nothing more. Possessing the code already grants membership, so this leaks
-// nothing the holder couldn't get by joining.
-export async function handleSquadByCode(url, env) {
-  const code = normCode(url.searchParams.get('code'));
-  const id = code ? await env.TOTALS.get(SQUAD_CODE_KEY(code)) : null;
-  const squad = id ? await getSquad(env, id) : null;
-  if (!squad || squad.code !== code) return jsonError(404, 'no squad for that code');
-  return jsonOk({ squad: { id: squad.id, name: squad.name, members: squad.members.length } });
-}
-
 // ── Entry point ────────────────────────────────────────────────────────
 
 import { handleDiscordJson } from './discord-stats.js';
@@ -2216,32 +1891,11 @@ export default {
     if (request.method === 'GET' && url.pathname === '/auth/me') {
       return handleAuthMe(request, env);
     }
-    if (request.method === 'POST' && url.pathname === '/squad/create') {
-      return handleSquadCreate(request, env);
-    }
-    if (request.method === 'POST' && url.pathname === '/squad/join') {
-      return handleSquadJoin(request, env);
-    }
-    if (request.method === 'POST' && url.pathname === '/squad/leave') {
-      return handleSquadLeave(request, env);
-    }
-    if (request.method === 'POST' && url.pathname === '/squad/update') {
-      return handleSquadUpdate(request, env);
-    }
-    if (request.method === 'POST' && url.pathname === '/squads/mine') {
-      return handleSquadsMine(request, env);
-    }
     if (request.method === 'POST' && url.pathname === '/pair/start') {
       return handlePairStart(request, env);
     }
     if (request.method === 'POST' && url.pathname === '/pair/claim') {
       return handlePairClaim(request, env);
-    }
-    if (request.method === 'GET' && url.pathname === '/squad/bycode') {
-      return handleSquadByCode(url, env);
-    }
-    if (request.method === 'GET' && url.pathname === '/squad') {
-      return handleSquadGet(url, env);
     }
 
     if (request.method === 'POST' && url.pathname === '/report') {
