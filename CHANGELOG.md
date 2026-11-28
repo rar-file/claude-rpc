@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-11-28
+
 **Changed**
 
 - **Ready for 2.0.** Auto-update now installs 2.x on a 1.x install by itself. Other major-version jumps still wait for you. 2.0 keeps 1.x's config, hooks and data, so nothing breaks.
@@ -952,7 +954,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/rar-file/claude-rpc/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/rar-file/claude-rpc/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/rar-file/claude-rpc/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/rar-file/claude-rpc/compare/v1.7.4...v1.8.0
