@@ -210,10 +210,23 @@ test('handleBadge / handleJson still read the legacy split keys (back-compat)', 
 test('handleReport: does NOT rewrite a fresh seen marker (write throttle)', async () => {
   const env = makeEnv();
   await env.TOTALS.put(`seen:${validBody.instanceId}`,
+    JSON.stringify({ ts: 123, version: validBody.version, osFamily: 'linux' }));
+  const t0 = Date.now();
+  await env.TOTALS.put(`seen:${validBody.instanceId}`, JSON.stringify({ ts: t0, version: validBody.version, osFamily: 'linux' }));
+  await handleReport(reportRequest(validBody), env);
+  const seen = JSON.parse(env.TOTALS.store.get(`seen:${validBody.instanceId}`).value);
+  assert.equal(seen.ts, t0, 'fresh marker on the same version left untouched (no KV write)');
+});
+
+test('handleReport: a version change rewrites a fresh seen marker and records the update', async () => {
+  const env = makeEnv();
+  await env.TOTALS.put(`seen:${validBody.instanceId}`,
     JSON.stringify({ ts: Date.now(), version: 'OLD', osFamily: 'linux' }));
   await handleReport(reportRequest(validBody), env);
   const seen = JSON.parse(env.TOTALS.store.get(`seen:${validBody.instanceId}`).value);
-  assert.equal(seen.version, 'OLD', 'fresh marker left untouched (no KV write)');
+  assert.equal(seen.version, validBody.version);
+  assert.equal(seen.from, 'OLD');
+  assert.ok(seen.updatedAt > 0);
 });
 
 test('handleReport: refreshes a stale (>24h) seen marker', async () => {

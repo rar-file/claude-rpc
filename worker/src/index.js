@@ -306,17 +306,23 @@ export async function handleReport(request, env) {
   // per install for no analytic gain. A daily write keeps the TTL alive for any
   // active install; an upgraded version is still captured within a day.
   let seenFresh = false;
+  let seenFrom = null, seenUpdatedAt = null;
   try {
     const prevSeen = await env.TOTALS.get(`seen:${body.instanceId}`);
     if (prevSeen) {
-      const ts = JSON.parse(prevSeen).ts;
-      seenFresh = Number.isFinite(ts) && (Date.now() - ts) < SEEN_REFRESH_MS;
+      const prev = JSON.parse(prevSeen);
+      // A version change is written straight away (≤1 extra write per install
+      // per release) so update adoption is visible live, not a day later. The
+      // previous version and when it changed are kept for that.
+      seenFresh = Number.isFinite(prev.ts) && (Date.now() - prev.ts) < SEEN_REFRESH_MS && prev.version === body.version;
+      if (prev.version && prev.version !== body.version) { seenFrom = prev.version; seenUpdatedAt = Date.now(); }
+      else if (prev.from) { seenFrom = prev.from; seenUpdatedAt = prev.updatedAt; }
     }
   } catch { /* unreadable/corrupt → rewrite it */ }
   if (!seenFresh) {
     await env.TOTALS.put(
       `seen:${body.instanceId}`,
-      JSON.stringify({ ts: Date.now(), version: body.version, osFamily: body.osFamily, ...usageFields(body) }),
+      JSON.stringify({ ts: Date.now(), version: body.version, osFamily: body.osFamily, ...usageFields(body), ...(seenFrom ? { from: seenFrom, updatedAt: seenUpdatedAt } : {}) }),
       { expirationTtl: SEEN_TTL_SECONDS },
     );
   }
