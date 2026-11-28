@@ -37,7 +37,7 @@
 //   total:counters       {sessions, tokens} community totals, one JSON value
 //                        (legacy total:sessions / total:tokens are read only,
 //                        as the seed before the first combined write)
-//   seen:<instanceId>    last-seen {ts, version, osFamily, install?, upd?, feat?}, 30d TTL, refreshed
+//   seen:<instanceId>    last-seen {ts, version, osFamily, install?, upd?, feat?, h?, node?}, 30d TTL, refreshed
 //                        at most daily (active-install marker)
 //   rate:<scope>:<instanceId> — per-instance limiter marker, 60s TTL
 //                        (scopes: report, profile, wrapped, pair-start)
@@ -178,8 +178,21 @@ export function usageFields(body) {
     const feat = [...new Set(body.feat.filter((f) => typeof f === 'string' && FEATURE_NAMES.has(f)))].sort().slice(0, 64);
     out.feat = feat;
   }
+  // 1.11+: 24h daemon/Discord health counts, Node major.
+  if (body?.h && typeof body.h === 'object') {
+    const h = {};
+    for (const k of HEALTH_COUNTS) {
+      const n = Number(body.h[k]);
+      if (Number.isInteger(n) && n >= 0) h[k] = Math.min(n, 1000);
+    }
+    if (typeof body.h.discord === 'boolean') h.discord = body.h.discord;
+    if (typeof body.h.cc === 'string' && /^\d{1,3}\.\d{1,4}$/.test(body.h.cc)) h.cc = body.h.cc;
+    if (Object.keys(h).length) out.h = h;
+  }
+  if (typeof body?.node === 'string' && /^(sea|\d{1,3})$/.test(body.node)) out.node = body.node;
   return out;
 }
+const HEALTH_COUNTS = ['boot', 'drop', 'loginFail', 'absent', 'actErr', 'flushFail'];
 
 // ── KV helpers ─────────────────────────────────────────────────────────
 
