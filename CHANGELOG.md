@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-11-27
+
 **Fixed**
 
 - **The Windows exe and the macOS binary now update themselves.** Until now only npm installs auto-updated. The standalone `claude-rpc.exe`, and the copy the desktop app installs, only wrote "update available" to a log nobody reads, so they stayed on whatever version you first installed. The daemon now downloads the new binary from the GitHub release, checks it against the release's SHA256SUMS, test-runs it, swaps it in and restarts on it. `claude-rpc update off` turns it off. It starts working from this release onward, because older releases have no checksums.
@@ -945,7 +947,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/rar-file/claude-rpc/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/rar-file/claude-rpc/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/rar-file/claude-rpc/compare/v1.7.4...v1.8.0
 [1.7.4]: https://github.com/rar-file/claude-rpc/compare/v1.7.3...v1.7.4
