@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './paths.js';
 
-const BAKED = '1.10.0';
+const BAKED = '1.11.0';
 
 function readPkgVersion() {
   try {
