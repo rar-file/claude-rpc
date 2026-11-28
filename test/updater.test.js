@@ -28,7 +28,7 @@ test('planUpdate: installs only same-major, npm-global, auto-on, not recently fa
   assert.equal(planUpdate({ ...base, latest: '1.6.0' }).action, 'none');
   assert.equal(planUpdate({ ...base, auto: false }).action, 'notify');
   assert.equal(planUpdate({ ...base, kind: 'brew' }).action, 'notify');
-  assert.equal(planUpdate({ ...base, latest: '2.0.0' }).action, 'notify');
+  assert.equal(planUpdate({ ...base, latest: '3.0.0' }).action, 'notify');
   const now = 1_000_000;
   assert.equal(planUpdate({ ...base, now, failed: { version: '1.6.1', at: now - 1000 } }).action, 'notify');
   assert.equal(planUpdate({ ...base, now: now + 25 * 3_600_000, failed: { version: '1.6.1', at: now } }).action, 'install');
@@ -115,7 +115,7 @@ test('planUpdate: packaged installs only when it can replace its canonical exe',
   assert.equal(planUpdate(base).action, 'notify');
   assert.equal(planUpdate({ ...base, packagedOk: true }).action, 'install');
   assert.equal(planUpdate({ ...base, packagedOk: true, auto: false }).action, 'notify');
-  assert.equal(planUpdate({ ...base, packagedOk: true, latest: '2.0.0' }).action, 'notify');
+  assert.equal(planUpdate({ ...base, packagedOk: true, latest: '3.0.0' }).action, 'notify');
 });
 
 test('packagedAsset / packagedSelfUpdatable', () => {
@@ -164,4 +164,14 @@ test('canonicalIsNewer: setup never downgrades a self-updated canonical exe', ()
   assert.equal(canonicalIsNewer('1.10.1', '1.10.0'), true);
   assert.equal(canonicalIsNewer('1.10.0', '1.10.0'), false);
   assert.equal(canonicalIsNewer('1.9.9', '1.10.0'), false);
+});
+
+import { majorJumpAllowed } from '../src/updater.js';
+test('planUpdate: 1.x moves to 2.x unattended; other major jumps still notify', () => {
+  const base = { current: '1.11.0', auto: true, kind: 'npm-global', cooldownMs: 0 };
+  assert.equal(planUpdate({ ...base, latest: '2.0.0' }).action, 'install');
+  assert.equal(planUpdate({ ...base, latest: '3.0.0' }).action, 'notify');
+  assert.equal(planUpdate({ ...base, current: '2.0.0', latest: '3.0.0' }).action, 'notify');
+  assert.equal(majorJumpAllowed('1.9.0', '2.1.0'), true);
+  assert.equal(majorJumpAllowed('0.9.0', '1.0.0'), false);
 });
