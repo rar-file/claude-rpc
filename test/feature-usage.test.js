@@ -35,3 +35,20 @@ test('updateOutcome: maps update.json to a short code', () => {
   assert.equal(updateOutcome({ lastPlan: { action: 'install', latest: '1.10.0' }, failed: { version: '1.10.0' } }), 'failed');
   assert.equal(updateOutcome({ lastPlan: { action: 'install', latest: '1.10.0' }, failed: null, updatedTo: '1.10.0' }), 'ok');
 });
+
+import { recordHealth, setHealthFacts, healthSnapshot, ccMinor } from '../src/health.js';
+test('health: rolling 24h counts, absent throttled, live facts', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'crpc-health-')), 'h.json');
+  const H = 3_600_000, now = 1000 * H;
+  recordHealth('boot', { now: now - 25 * H, path });
+  recordHealth('boot', { now, path });
+  recordHealth('drop', { now, path });
+  recordHealth('absent', { now, path });
+  recordHealth('absent', { now: now + 60_000, path });
+  recordHealth('bogus', { now, path });
+  setHealthFacts({ connected: true, cc: '2.1' }, { path });
+  const snap = healthSnapshot({ now: now + 60_000, path });
+  assert.deepEqual(snap, { boot: 1, drop: 1, loginFail: 0, absent: 1, actErr: 0, flushFail: 0, discord: true, cc: '2.1' });
+  assert.equal(ccMinor('2.1.34'), '2.1');
+  assert.equal(ccMinor('junk'), null);
+});

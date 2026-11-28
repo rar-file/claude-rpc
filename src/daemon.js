@@ -20,6 +20,7 @@ import { readUsageCache, pollUsage } from './usage.js';
 import { pollDecision, pollIntervalMs } from './watch-poll.js';
 import { claimSingleInstance, spawnDaemonDetached, isStopped, readPid, isAlive, readDaemonInfo, writeDaemonInfo, BEAT_EVERY_MS, BEAT_STALE_MS } from './ensure-daemon.js';
 import { checkForUpdate } from './updater.js';
+import { recordHealth, setHealthFacts, ccMinor } from './health.js';
 import { scanInChild } from './scan-worker.js';
 
 if (!existsSync(STATE_DIR)) mkdirSync(STATE_DIR, { recursive: true });
@@ -584,6 +585,7 @@ async function doSend({ kind, activity, hash, logMsg }) {
     lastSentHash = hash;
     log(logMsg);
   } catch (e) {
+    recordHealth('actErr');
     log('setActivity failed:', e.message, '|', e.stack?.split('\n').slice(0, 3).join(' | '));
     // A failed write usually means the IPC pipe died WITHOUT a 'disconnected'
     // event (Discord restart, socket reset, OS sleep). Left alone, `connected`
@@ -643,6 +645,7 @@ async function connect() {
   self.on('ready', () => {
     if (client !== self) return;
     connected = true;
+    setHealthFacts({ connected: true });
     // Reset backoff so the next outage also starts at RECONNECT_BASE_MS.
     reconnectDelayMs = RECONNECT_BASE_MS;
     lastAbsentLogAt = 0;
@@ -661,13 +664,19 @@ async function connect() {
   self.on('disconnected', () => {
     if (client !== self) return;
     connected = false;
+    recordHealth('drop');
+    setHealthFacts({ connected: false });
     scheduleReconnect('Discord disconnected');
   });
   try { await self.login(); }
   catch (e) {
     // ECONNREFUSED is login()'s "no IPC socket accepted" — Discord isn't
     // running, as opposed to a client that answered and then failed.
-    if (client === self) scheduleReconnect(`Discord login failed: ${e.message}`, { absent: e.code === 'ECONNREFUSED' });
+    if (client === self) {
+      recordHealth(e.code === 'ECONNREFUSED' ? 'absent' : 'loginFail');
+      setHealthFacts({ connected: false });
+      scheduleReconnect(`Discord login failed: ${e.message}`, { absent: e.code === 'ECONNREFUSED' });
+    }
   } finally {
     if (client === self) connecting = false;
   }
@@ -923,6 +932,8 @@ if (!config.clientId || config.clientId === '1234567890123456789') {
   log('WARNING: config.json contains the placeholder clientId.');
 }
 
+recordHealth('boot');
+setHealthFacts({ connected: false });
 connect();
 watchFiles();
 
@@ -1033,11 +1044,17 @@ setInterval(() => {
 // failure mode, so a flaky endpoint or no network just means the deltas
 // pile up locally until the next successful flush. Cadence is config-
 // driven (`community.flushIntervalMin`, default 30 min).
+let lastCcCheckAt = 0;
 async function runCommunityFlush() {
   // Both flushes self-guard (return {ok:false, reason:'disabled'} when their
   // opt-in is off), so run whichever is enabled. The profile flush is
   // independent of community totals but reuses the same anonymous instanceId.
   if (!config.community?.enabled && !config.profile?.enabled) return;
+  // Claude Code version for the health report — a directory walk, so at most every 6h.
+  if (config.community?.enabled && Date.now() - lastCcCheckAt > 6 * 3_600_000) {
+    lastCcCheckAt = Date.now();
+    try { const cc = ccMinor((await import('./install.js')).detectClaudeCodeVersion()); if (cc) setHealthFacts({ cc }); } catch { /* best-effort */ }
+  }
   try {
     const { flushCommunity, flushProfile, recordProfileResult } = await import('./community.js');
     if (config.community?.enabled) {
@@ -1045,6 +1062,7 @@ async function runCommunityFlush() {
       if (result.ok && result.delta) {
         log(`community: flushed +${result.delta.sessions} sessions, +${result.delta.tokens} tokens`);
       } else if (!result.ok && result.reason !== 'rate-limited' && result.reason !== 'no-delta') {
+        recordHealth('flushFail');
         log(`community: ${result.reason}${result.error ? ' (' + result.error + ')' : ''}`);
       }
     }

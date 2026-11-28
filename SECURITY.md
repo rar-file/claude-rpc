@@ -164,6 +164,8 @@ The **complete** payload (see `buildPayload`, enforced by the Worker's
   "install": "packaged",
   "upd": "ok",
   "feat": ["settings", "status", "tui"],
+  "h": { "boot": 1, "drop": 0, "loginFail": 0, "absent": 2, "actErr": 0, "flushFail": 0, "discord": true, "cc": "2.1" },
+  "node": "22",
   "ts": 1716500000000
 }
 ```
@@ -175,6 +177,14 @@ Worker's `usageFields`) say how this copy was installed (`npm-global` / `npx` /
 claude-rpc commands used on this machine in the last 7 days. Never arguments,
 counts, or timestamps. The local record is `feature-usage.json` in the state
 directory (command name → last-used time).
+
+`h` (1.11+, `src/health.js`) is a rolling 24-hour count of daemon starts,
+Discord disconnects, failed Discord logins, "Discord isn't running" retries (at
+most one per 10 minutes), failed presence writes and failed community reports,
+plus whether Discord is connected right now and the Claude Code `major.minor`
+version. `node` is the Node.js major version (`sea` for the packaged exe).
+Counts and enums only, no error messages. The local record is `health.json` in
+the state directory.
 
 What is **not** sent, ever: prompts, responses, file paths, file contents,
 project/repo names, models, cost figures, usernames, hostnames, IP (beyond what
@@ -189,7 +199,7 @@ values — only forward deltas since the last accepted report.
   The trade-off is disclosed here, in the README, and at install time.
 - **Auditable:** for these reports the Worker persists only one
   `total:counters` value (the two running sums, `{sessions, tokens}`), a
-  30-day `seen:<instanceId>` active-install marker (`{ts, version, osFamily, install, upd, feat}`,
+  30-day `seen:<instanceId>` active-install marker (`{ts, version, osFamily, install, upd, feat, h, node}`,
   refreshed at most daily), and rate-limit keys that expire within a minute.
   The source is in this repo.
 

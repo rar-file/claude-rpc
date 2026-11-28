@@ -4,6 +4,11 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Changed**
+
+- **Ready for 2.0.** Auto-update now installs 2.x on a 1.x install by itself. Other major-version jumps still wait for you. 2.0 keeps 1.x's config, hooks and data, so nothing breaks.
+- The anonymous community report adds daemon and Discord health: a 24-hour count of daemon restarts, Discord disconnects, failed Discord logins, failed card updates and failed reports, whether Discord is connected, and the Claude Code and Node versions. It's counts only, never messages or paths. Details are in SECURITY.md, and `claude-rpc community off` turns it all off.
+
 ## [1.10.0] - 2026-11-27
 
 **Fixed**

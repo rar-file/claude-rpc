@@ -44,6 +44,15 @@ export function isNewer(latest, current) {
   return false;
 }
 
+// Major upgrades that are safe to install unattended. 2.0 keeps 1.x's config,
+// hooks, state and data formats, so 1.x installs move to it on their own
+// (1.11+). Anything else across a major boundary still needs a human.
+const UNATTENDED_MAJOR_JUMPS = new Set(['1->2']);
+export function majorJumpAllowed(current, latest) {
+  const a = parseVersion(current), b = parseVersion(latest);
+  return !!a && !!b && UNATTENDED_MAJOR_JUMPS.has(`${a[0]}->${b[0]}`);
+}
+
 export function sameMajor(a, b) {
   const x = parseVersion(a), y = parseVersion(b);
   return !!x && !!y && x[0] === y[0];
@@ -94,7 +103,7 @@ export function planUpdate({ current, latest, auto = true, kind, writable = true
   // A root-owned global (system node, `sudo npm i -g`) fails with EACCES every
   // single attempt — say so once instead of failing silently every day.
   if (!writable) return { action: 'notify', reason: kind === 'packaged' ? 'the install folder is not writable — update manually' : 'the global npm folder needs admin rights — update manually' };
-  if (!sameMajor(latest, current)) return { action: 'notify', reason: 'new major version — update manually' };
+  if (!sameMajor(latest, current) && !majorJumpAllowed(current, latest)) return { action: 'notify', reason: 'new major version — update manually' };
   if (failed && failed.version === latest && now - failed.at < RETRY_FAILED_MS) {
     return { action: 'notify', reason: 'last install attempt failed — retrying later' };
   }

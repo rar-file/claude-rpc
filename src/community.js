@@ -16,7 +16,8 @@
 //      function is the complete schema for its endpoint, mirrored by the
 //      worker's validators. The anonymous /report carries only counter
 //      deltas, version, OS family, install kind, last auto-update outcome
-//      and the names of commands used in the last 7 days. The opt-in /profile adds the chosen
+//      the names of commands used in the last 7 days, 24h daemon/Discord
+//      health counts (health.js) and the Node major version. The opt-in /profile adds the chosen
 //      identity, lifetime totals and a per-day token/active-time series.
 //      /wrapped (sent only by `wrapped --publish`, after showing the user the
 //      payload) adds that year's stats, including privacy-filtered project
@@ -40,6 +41,8 @@ import { humanModel } from './format.js';
 import { adoptLegacyFile, writeFileAtomic } from './atomic-rename.js';
 import { recentFeatures, updateOutcome } from './feature-usage.js';
 import { installKind, readUpdateState } from './updater.js';
+import { healthSnapshot } from './health.js';
+import { IS_PACKAGED } from './paths.js';
 
 // How much of this install's lifetime has already been reported. It must
 // survive reboots: the worker adds every delta blindly, so a lost cursor
@@ -146,10 +149,13 @@ export function buildPayload(aggregate, cursor, { instanceId, now = Date.now(), 
 // How this copy is installed, how its last auto-update went, and which
 // commands were used in the last 7 days (names only — feature-usage.js).
 export function usageFacts(now = Date.now()) {
-  try {
-    return { install: installKind(), upd: updateOutcome(readUpdateState()), feat: recentFeatures({ now }) };
-  } catch { return {}; }
+  const out = {};
+  try { Object.assign(out, { install: installKind(), upd: updateOutcome(readUpdateState()), feat: recentFeatures({ now }) }); } catch { /* best-effort */ }
+  try { out.h = healthSnapshot({ now }); } catch { /* best-effort */ }
+  try { out.node = IS_PACKAGED ? 'sea' : String(process.versions.node.split('.')[0]); } catch { /* best-effort */ }
+  return out;
 }
+
 
 function totalTokens(aggregate) {
   return (aggregate?.inputTokens || 0)
