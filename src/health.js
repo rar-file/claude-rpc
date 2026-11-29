@@ -48,13 +48,14 @@ export function setHealthFacts(patch, { path = HEALTH_PATH } = {}) {
   if (changed) save(s, path);
 }
 
-// → { boot, drop, loginFail, absent, actErr, flushFail, discord, cc? }
+// → { boot, drop, loginFail, absent, actErr, flushFail, discord, cc?, aek? (last actErr kind) }
 export function healthSnapshot({ now = Date.now(), path = HEALTH_PATH } = {}) {
   const s = read(path);
   const out = {};
   for (const e of HEALTH_EVENTS) out[e] = prune(s.ev?.[e], now).length;
   out.discord = s.connected === true;
   if (typeof s.cc === 'string' && /^\d+\.\d+$/.test(s.cc)) out.cc = s.cc;
+  if (out.actErr && typeof s.actErrKind === 'string' && /^[a-z0-9:_-]{1,24}$/.test(s.actErrKind)) out.aek = s.actErrKind;
   return out;
 }
 

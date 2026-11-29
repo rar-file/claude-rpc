@@ -407,3 +407,29 @@ test('reconnectPlan: jitter stays within ±30% and never below base', () => {
   assert.equal(reconnectPlan({ delayMs: 10_000, absent: false, rand: 1 }).waitMs, 13_000);
   assert.equal(reconnectPlan({ delayMs: 0, absent: true, rand: 0.5 }).waitMs, RECONNECT_BASE_MS);
 });
+
+test('sanitizeActivity: drops fields Discord would reject the whole write over', async () => {
+  const { sanitizeActivity } = await import('../src/presence.js');
+  const out = sanitizeActivity({
+    name: 'Claude Code', details: ' x ', state: 'ok state', largeImageText: '',
+    buttons: [{ label: 'Repo', url: '' }, { label: '', url: 'https://a.b' }, { label: 'Site', url: 'https://claude-rpc.com' }],
+  });
+  assert.deepEqual(out, { name: 'Claude Code', state: 'ok state', buttons: [{ label: 'Site', url: 'https://claude-rpc.com' }] });
+  assert.equal(sanitizeActivity({ buttons: [{ label: 'a', url: 'javascript:x' }] }).buttons, undefined);
+});
+
+test('sanitizeActivity: clamps by code point, never leaving a lone surrogate', async () => {
+  const { sanitizeActivity } = await import('../src/presence.js');
+  const s = sanitizeActivity({ details: 'a'.repeat(127) + '\u{1F600}\u{1F600}' }).details;
+  assert.equal(Array.from(s).length, 128);
+  assert.equal(s.at(-1), '\u{1F600}'.at(-1));
+  assert.ok(!/[\uD800-\uDBFF]$/.test(s));
+});
+
+test('activityErrorKind: coarse, non-identifying classes', async () => {
+  const { activityErrorKind } = await import('../src/presence.js');
+  assert.equal(activityErrorKind({ code: 'ETIMEDOUT' }), 'timeout');
+  assert.equal(activityErrorKind({ code: 4000 }), 'discord:4000');
+  assert.equal(activityErrorKind({ code: 'EPIPE' }), 'epipe');
+  assert.equal(activityErrorKind(new Error('/home/me/secret')), 'other');
+});
