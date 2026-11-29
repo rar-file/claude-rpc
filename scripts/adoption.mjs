@@ -55,6 +55,7 @@ if (hv.length) {
   console.log('  claude code       ', tally((x) => x.h.cc || '?'));
   console.log('  node              ', tally((x) => x.node || '?'));
   console.log('  install           ', tally((x) => x.install || '?'));
+  console.log('  last actErr kind  ', tally((x) => (x.h.aek ? x.h.aek : []), hv.filter((x) => x.h.aek)) || '(none yet)');
   console.log('  commands used     ', tally((x) => (x.feat?.length ? x.feat : ['(none)'])));
   console.log('  event      installs   sum   max');
   for (const k of ['boot', 'drop', 'loginFail', 'absent', 'actErr', 'flushFail']) {

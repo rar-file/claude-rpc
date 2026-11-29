@@ -205,3 +205,35 @@ export function resolveLargeImageKey(config, p, status, model) {
   }
   return p.largeImageKey || null;
 }
+
+// Discord rejects a whole SET_ACTIVITY over one bad field (text under 2 chars,
+// a button without an http(s) url, …) and the daemon then retries the same
+// frame on every push. Clamp/drop field-by-field so one empty template var
+// can't blank the card. Lengths count code points so an emoji on the cut
+// boundary isn't split into a lone surrogate.
+const TEXT_FIELDS = ['details', 'state', 'largeImageText', 'smallImageText'];
+const clampCp = (s, n) => { const a = Array.from(String(s)); return a.length > n ? a.slice(0, n).join('') : String(s); };
+export function sanitizeActivity(activity) {
+  const a = { ...activity };
+  for (const k of TEXT_FIELDS) {
+    if (a[k] == null) continue;
+    const v = clampCp(String(a[k]).trim(), 128);
+    if (Array.from(v).length < 2) delete a[k]; else a[k] = v;
+  }
+  if (Array.isArray(a.buttons)) {
+    const b = a.buttons
+      .map((x) => ({ label: clampCp(String(x?.label ?? '').trim(), 32), url: String(x?.url ?? '').trim() }))
+      .filter((x) => x.label && /^https?:\/\/\S+$/i.test(x.url) && x.url.length <= 512);
+    if (b.length) a.buttons = b; else delete a.buttons;
+  }
+  return a;
+}
+
+// Short, non-identifying class of a SET_ACTIVITY failure, for the health report.
+export function activityErrorKind(e) {
+  const code = e && e.code;
+  if (code === 'ETIMEDOUT') return 'timeout';
+  if (typeof code === 'number' && Number.isInteger(code)) return `discord:${code}`;
+  if (typeof code === 'string' && /^E[A-Z_]{2,20}$/.test(code)) return code.toLowerCase();
+  return 'other';
+}

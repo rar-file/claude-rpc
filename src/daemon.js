@@ -4,7 +4,7 @@ import { existsSync, unlinkSync, watch, appendFileSync, mkdirSync, statSync, ren
 import { basename, dirname, join } from 'node:path';
 import { Client, isBridgeUser } from './discord-ipc.js';
 import { readState, sweepStaleStateTmp, listSessionStates, sweepStaleSessionStates } from './state.js';
-import { makeRotationCursor, pickFrames, selectFrame, resolveLargeImageKey, shouldShowGithubButton, pickActiveSession, throttleDecision, reconnectPlan, RECONNECT_BASE_MS } from './presence.js';
+import { makeRotationCursor, pickFrames, selectFrame, resolveLargeImageKey, shouldShowGithubButton, pickActiveSession, throttleDecision, reconnectPlan, RECONNECT_BASE_MS, sanitizeActivity, activityErrorKind } from './presence.js';
 import { buildVars, fillTemplate, framePasses, applyIdle, applyShipped, applyTrigger, humanProject } from './format.js';
 import { scan, readAggregate, findLiveSessions, readSessionTokens, readSessionModel } from './scanner.js';
 import { detectClaudeProcess } from './claude-proc.js';
@@ -408,7 +408,7 @@ function buildActivity(state) {
     activity.partySize = liveCount;
     activity.partyMax = liveCount;
   }
-  return activity;
+  return sanitizeActivity(activity);
 }
 
 // Fire desktop-notification + webhook on a status transition (once per change).
@@ -586,6 +586,7 @@ async function doSend({ kind, activity, hash, logMsg }) {
     log(logMsg);
   } catch (e) {
     recordHealth('actErr');
+    setHealthFacts({ actErrKind: activityErrorKind(e) });
     log('setActivity failed:', e.message, '|', e.stack?.split('\n').slice(0, 3).join(' | '));
     // A failed write usually means the IPC pipe died WITHOUT a 'disconnected'
     // event (Discord restart, socket reset, OS sleep). Left alone, `connected`

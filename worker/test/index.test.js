@@ -1368,7 +1368,7 @@ test('handleReport: a pre-1.10 body (no usage facts) still validates and stores 
 
 test('usageFields: health counts clamped, junk dropped', async () => {
   const { usageFields } = await import('../src/index.js');
-  const out = usageFields({ h: { boot: 3, drop: 99999, loginFail: -1, actErr: 1.5, discord: true, cc: '2.1', evil: 'x' }, node: '22' });
-  assert.deepEqual(out, { h: { boot: 3, drop: 1000, discord: true, cc: '2.1' }, node: '22' });
-  assert.deepEqual(usageFields({ h: { cc: '../../x' }, node: 'v22; rm' }), {});
+  const out = usageFields({ h: { boot: 3, drop: 99999, loginFail: -1, actErr: 1.5, discord: true, cc: '2.1', aek: 'discord:4000', evil: 'x' }, node: '22' });
+  assert.deepEqual(out, { h: { boot: 3, drop: 1000, discord: true, cc: '2.1', aek: 'discord:4000' }, node: '22' });
+  assert.deepEqual(usageFields({ h: { cc: '../../x', aek: '/home/x y' }, node: 'v22; rm' }), {});
 });
