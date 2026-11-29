@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-11-29
+
 **Fixed**
 - **One bad field no longer blanks your Discord card.** Discord rejects the whole presence update if any field is invalid, such as text shorter than 2 characters (often an empty template value) or a button with no `http(s)` link. The daemon then retried the same rejected frame on every push. Each field is now cleaned or dropped on its own, and text is cut by character, so an emoji at the 128-character limit isn't split in half.
 - Process detection only treats the program itself (argv[0]) as the `claude` binary, so arguments that end in `/Claude` (like Linux Claude Desktop's profile directory) can't count.
@@ -961,7 +963,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/rar-file/claude-rpc/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/rar-file/claude-rpc/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/rar-file/claude-rpc/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/rar-file/claude-rpc/compare/v1.8.0...v1.9.0
