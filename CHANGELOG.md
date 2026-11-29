@@ -4,6 +4,13 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+- **One bad field no longer blanks your Discord card.** Discord rejects the whole presence update if any field is invalid, such as text shorter than 2 characters (often an empty template value) or a button with no `http(s)` link. The daemon then retried the same rejected frame on every push. Each field is now cleaned or dropped on its own, and text is cut by character, so an emoji at the 128-character limit isn't split in half.
+- Process detection only treats the program itself (argv[0]) as the `claude` binary, so arguments that end in `/Claude` (like Linux Claude Desktop's profile directory) can't count.
+
+**Changed**
+- The anonymous report adds a short class for the last failed presence write (`timeout`, `discord:<code>` or an errno like `epipe`) so failures can be diagnosed. It contains no message text or paths.
+
 ## [1.11.0] - 2026-11-28
 
 **Changed**
