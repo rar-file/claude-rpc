@@ -181,7 +181,7 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 **Fixed**
 
 - **The Windows dashboard opens again.** `port.js` was left out of the packaged `app.asar`, so 1.4.2 and 1.4.3 died on launch with a main-process error (#39). A test now fails if any file the dashboard `require()`s is missing from the package list.
-- **Claude Desktop on Linux no longer counts as Claude Code.** Its Electron child processes carry `--user-data-dir=…/.config/Claude`, which process detection read as a `claude` binary, so the idle card never cleared while the desktop app sat in the tray (#40, thanks @Kexe-Dev in #41).
+- **Claude Desktop on Linux no longer counts as Claude Code.** Its Electron child processes carry `--user-data-dir=…/.config/Claude`, which process detection read as a `claude` binary, so the idle card never cleared while the desktop app sat in the tray (#40).
 
 ## [1.4.3] - 2026-09-14
 
