@@ -43,16 +43,29 @@ export function looksLikeClaudeCode(name, cmdline) {
   if (c.includes('@anthropic-ai/claude-code/')) return true;
   // Native-install version store: …/.local/share/claude/versions/<v>
   if (c.includes('/share/claude/versions/')) return true;
-  // A command-line token that IS `claude` / `claude.exe` — bare (as typed in a
-  // shell, argv[0] preserved) or as the tail of a path. The boundary required
-  // right after "claude" is what keeps claude-rpc from matching.
-  if (/(^|[/"'])claude(\.exe)?["']?(\s|$)/.test(c)) return true;
+  // The program itself (argv[0]) is `claude` / `claude.exe` — bare as typed in
+  // a shell, or the tail of a path. Only argv[0] counts: an argument that merely
+  // ends in /claude is data, not the binary (Linux Claude Desktop's Electron
+  // helpers run as …/claude-desktop --user-data-dir=~/.config/Claude). The
+  // exact basename is also what keeps claude-rpc from matching.
+  const exe = argv0(c).split('/').pop();
+  if (exe === 'claude' || exe === 'claude.exe') return true;
   // No command line to inspect (platform hid it) — fall back to the process
   // name alone. Only safe here because the desktop-app exclusion above could
   // not run; a bare-name match is still far likelier Code than the chat app
   // being unreadable.
   if (!c && (n === 'claude' || n === 'claude.exe')) return true;
   return false;
+}
+
+// First word of a (lowercased, forward-slashed) command line. Quoted paths are
+// taken whole; an unquoted Windows path with spaces runs to its `.exe`.
+function argv0(c) {
+  const t = c.trimStart();
+  if (t[0] === '"' || t[0] === "'") return t.slice(1, (t.indexOf(t[0], 1) + 1 || t.length + 1) - 1);
+  const e = t.indexOf('.exe');
+  if (e !== -1 && (t.length === e + 4 || /\s/.test(t[e + 4]))) return t.slice(0, e + 4);
+  return t.split(/\s/)[0];
 }
 
 function execText(file, args) {

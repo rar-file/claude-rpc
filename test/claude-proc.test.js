@@ -59,3 +59,16 @@ test('does NOT match unrelated processes or a bare "claude" substring', () => {
   assert.equal(looksLikeClaudeCode('', ''), false);
   assert.equal(looksLikeClaudeCode(null, null), false);
 });
+
+test('does NOT match Claude Desktop helpers on Linux (profile dir ends in /Claude)', () => {
+  assert.equal(looksLikeClaudeCode('claude-desktop',
+    '/usr/lib/claude-desktop/claude-desktop --type=renderer --user-data-dir=/home/o/.config/Claude --lang=en-US'), false);
+  assert.equal(looksLikeClaudeCode('electron',
+    '/usr/lib/electron/electron /usr/lib/claude-desktop/app.asar --user-data-dir /home/o/.config/Claude'), false);
+  assert.equal(looksLikeClaudeCode('node', 'node /home/o/scripts/run.js /home/o/bin/claude'), false, 'claude as an argument is not the binary');
+});
+
+test('argv[0] parsing handles quoted and unquoted Windows paths with spaces', () => {
+  assert.equal(looksLikeClaudeCode('claude.exe', 'C:\\Program Files\\Claude Code\\claude.exe --resume'), true);
+  assert.equal(looksLikeClaudeCode('claude.exe', '"C:\\Program Files\\Claude Code\\claude.exe" --resume'), true);
+});
