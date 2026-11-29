@@ -45,3 +45,20 @@ for (const x of recent.slice(0, 40)) {
 const upd = {};
 for (const x of v) if (x.upd) { const k = `${x.install}/${x.upd}`; upd[k] = (upd[k] || 0) + 1; }
 if (Object.keys(upd).length) console.log('\nupdate outcome (1.10+):', Object.entries(upd).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join('  '));
+
+// 1.11+ health snapshot (h = rolling 24h counts at the install's last seen: write).
+const hv = v.filter((x) => x.h);
+if (hv.length) {
+  const tally = (f, arr = hv) => { const m = {}; for (const x of arr) for (const k of [].concat(f(x))) m[k] = (m[k] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join('  '); };
+  console.log(`\nhealth (1.11+, ${hv.length} installs)`);
+  console.log('  discord connected ', tally((x) => String(x.h.discord)));
+  console.log('  claude code       ', tally((x) => x.h.cc || '?'));
+  console.log('  node              ', tally((x) => x.node || '?'));
+  console.log('  install           ', tally((x) => x.install || '?'));
+  console.log('  commands used     ', tally((x) => (x.feat?.length ? x.feat : ['(none)'])));
+  console.log('  event      installs   sum   max');
+  for (const k of ['boot', 'drop', 'loginFail', 'absent', 'actErr', 'flushFail']) {
+    const n = hv.map((x) => x.h[k] || 0);
+    console.log(`  ${k.padEnd(10)} ${String(n.filter(Boolean).length).padStart(8)} ${String(n.reduce((a, b) => a + b, 0)).padStart(5)} ${String(Math.max(...n)).padStart(5)}`);
+  }
+}
