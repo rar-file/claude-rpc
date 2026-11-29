@@ -157,7 +157,8 @@ test('installPackaged: verifies hash + --version before swapping; refuses otherw
   const wrongVer = await installPackaged('1.10.1', { exe, asset: 'claude-rpc', base: 'x', fetchFn: fetcher(`${good}  claude-rpc\n`), runVersion: async () => '1.9.0' });
   assert.equal(wrongVer.ok, false);
   assert.equal(rfs(exe, 'utf8'), 'OLD');
-  assert.deepEqual(readdirSync(dir), ['claude-rpc'], 'no .new left behind');
+  // win32 parks the replaced exe as .old-<ts> (swept later by setup); only a stray .new is a bug.
+  assert.deepEqual(readdirSync(dir).filter((f) => !/\.old-\d+$/.test(f)), ['claude-rpc'], 'no .new left behind');
 });
 
 test('canonicalIsNewer: setup never downgrades a self-updated canonical exe', () => {
