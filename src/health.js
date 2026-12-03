@@ -48,7 +48,7 @@ export function setHealthFacts(patch, { path = HEALTH_PATH } = {}) {
   if (changed) save(s, path);
 }
 
-// → { boot, drop, loginFail, absent, actErr, flushFail, discord, cc?, aek? (last actErr kind) }
+// → { boot, drop, loginFail, absent, actErr, flushFail, discord, cc?, aek? (last actErr kind), aef? (field Discord named) }
 export function healthSnapshot({ now = Date.now(), path = HEALTH_PATH } = {}) {
   const s = read(path);
   const out = {};
@@ -56,6 +56,7 @@ export function healthSnapshot({ now = Date.now(), path = HEALTH_PATH } = {}) {
   out.discord = s.connected === true;
   if (typeof s.cc === 'string' && /^\d+\.\d+$/.test(s.cc)) out.cc = s.cc;
   if (out.actErr && typeof s.actErrKind === 'string' && /^[a-z0-9:_-]{1,24}$/.test(s.actErrKind)) out.aek = s.actErrKind;
+  if (out.actErr && typeof s.actErrField === 'string' && /^[a-z_.]{1,40}$/.test(s.actErrField)) out.aef = s.actErrField;
   return out;
 }
 

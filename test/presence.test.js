@@ -433,3 +433,29 @@ test('activityErrorKind: coarse, non-identifying classes', async () => {
   assert.equal(activityErrorKind({ code: 'EPIPE' }), 'epipe');
   assert.equal(activityErrorKind(new Error('/home/me/secret')), 'other');
 });
+
+test('sanitizeActivity: drops bad image keys, type, timestamp and party instead of failing the write', async () => {
+  const { sanitizeActivity } = await import('../src/presence.js');
+  const out = sanitizeActivity({
+    name: 'Claude Code', details: 'ok details', largeImageKey: '  ', smallImageKey: 'https://x/' + 'a'.repeat(300), smallImageText: 'hint',
+    type: 4, startTimestamp: -5, partyId: 'claude-rpc', partySize: 3, partyMax: 2,
+  });
+  assert.deepEqual(out, { name: 'Claude Code', details: 'ok details', partyId: 'claude-rpc' });
+  const ok = sanitizeActivity({ largeImageKey: 'opus', type: 3, startTimestamp: 1700000000000, partySize: 2, partyMax: 2 });
+  assert.deepEqual(ok, { largeImageKey: 'opus', type: 3, startTimestamp: 1700000000000, partySize: 2, partyMax: 2 });
+});
+
+test('safeActivity: keeps only plain text + timer', async () => {
+  const { safeActivity } = await import('../src/presence.js');
+  assert.deepEqual(safeActivity({ name: 'Claude Code', details: 'd1', state: 's1', startTimestamp: 5, largeImageKey: 'x', buttons: [], partySize: 2 }),
+    { name: 'Claude Code', details: 'd1', state: 's1', startTimestamp: 5 });
+});
+
+test('activityErrorField: only whitelisted field names, never message text', async () => {
+  const { activityErrorField } = await import('../src/presence.js');
+  const e = { code: 4000, message: 'child "activity" fails because [child "assets" fails because [child "large_image" fails because ["large_image" length must be less than or equal to 256 characters long]]]' };
+  assert.equal(activityErrorField(e), 'assets.large_image');
+  assert.equal(activityErrorField({ code: 1000, message: 'Unknown Error' }), null);
+  assert.equal(activityErrorField({ message: '/home/secret/project state' }), 'state');
+  assert.equal(activityErrorField(null), null);
+});

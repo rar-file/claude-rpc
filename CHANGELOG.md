@@ -4,6 +4,13 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+- **A card Discord refuses no longer gets resent all day.** When Discord rejected a presence update, the daemon resent the same update on every push, up to hundreds of failed writes a day, and the card stayed blank. It now stops resending that update for 10 minutes and shows a plain card (name, details, state and timer) in its place.
+- More fields are checked before sending: image keys (empty, or over 256 characters), activity type, start time and party size. A bad value is dropped on its own instead of failing the whole update.
+
+**Changed**
+- When Discord refuses the card, the anonymous report adds the name of the field it objected to (such as `assets.large_image`), taken from a fixed list of field names. It never includes values or message text.
+
 ## [1.11.1] - 2026-11-29
 
 **Fixed**

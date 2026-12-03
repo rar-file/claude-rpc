@@ -188,6 +188,7 @@ export function usageFields(body) {
     if (typeof body.h.discord === 'boolean') h.discord = body.h.discord;
     if (typeof body.h.cc === 'string' && /^\d{1,3}\.\d{1,4}$/.test(body.h.cc)) h.cc = body.h.cc;
     if (typeof body.h.aek === 'string' && /^[a-z0-9:_-]{1,24}$/.test(body.h.aek)) h.aek = body.h.aek;
+    if (typeof body.h.aef === 'string' && /^[a-z_.]{1,40}$/.test(body.h.aef)) h.aef = body.h.aef;
     if (Object.keys(h).length) out.h = h;
   }
   if (typeof body?.node === 'string' && /^(sea|\d{1,3})$/.test(body.node)) out.node = body.node;
