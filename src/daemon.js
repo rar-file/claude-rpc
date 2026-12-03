@@ -4,7 +4,7 @@ import { existsSync, unlinkSync, watch, appendFileSync, mkdirSync, statSync, ren
 import { basename, dirname, join } from 'node:path';
 import { Client, isBridgeUser } from './discord-ipc.js';
 import { readState, sweepStaleStateTmp, listSessionStates, sweepStaleSessionStates } from './state.js';
-import { makeRotationCursor, pickFrames, selectFrame, resolveLargeImageKey, shouldShowGithubButton, pickActiveSession, throttleDecision, reconnectPlan, RECONNECT_BASE_MS, sanitizeActivity, activityErrorKind } from './presence.js';
+import { makeRotationCursor, pickFrames, selectFrame, resolveLargeImageKey, shouldShowGithubButton, pickActiveSession, throttleDecision, reconnectPlan, RECONNECT_BASE_MS, sanitizeActivity, activityErrorKind, activityErrorField, safeActivity } from './presence.js';
 import { buildVars, fillTemplate, framePasses, applyIdle, applyShipped, applyTrigger, humanProject } from './format.js';
 import { scan, readAggregate, findLiveSessions, readSessionTokens, readSessionModel } from './scanner.js';
 import { detectClaudeProcess } from './claude-proc.js';
@@ -172,6 +172,20 @@ let flushTimer = null;
 // resetTransmit (a scan/session/config refresh forces a re-render but must not
 // reset the rate budget, or those refreshes could burst us past the limit).
 let recentSends = [];
+// Frames Discord itself refused (a numeric RPC error, not a dead pipe): hash →
+// when. Resending one is pointless — before 1.11.2 every push re-sent it, so a
+// single bad field meant hundreds of failed writes a day and a blank card.
+// transmit() swaps a rejected frame for safeActivity()'s bare card, and skips
+// entirely if that was rejected too. Expires so a transient refusal recovers.
+const REJECT_TTL_MS = 10 * 60_000;
+const rejectedFrames = new Map();
+function wasRejected(hash) {
+  const t = rejectedFrames.get(hash);
+  if (t == null) return false;
+  if (Date.now() - t < REJECT_TTL_MS) return true;
+  rejectedFrames.delete(hash);
+  return false;
+}
 // Last status we acted on for outbound side-effects (webhook / desktop notify).
 // Tracked separately from the render hash so we fire once per transition.
 let lastNotifiedStatus = null;
@@ -536,7 +550,13 @@ const CLEAR_HASH = 'cleared';
 // 'send' writes now; 'defer' stashes the LATEST payload and arms a single flush
 // timer; 'skip' means the wire already shows this exact frame.
 function transmit(kind, activity, logMsg) {
-  const hash = kind === 'clear' ? CLEAR_HASH : JSON.stringify(activity);
+  let hash = kind === 'clear' ? CLEAR_HASH : JSON.stringify(activity);
+  if (kind !== 'clear' && wasRejected(hash)) {
+    activity = safeActivity(activity);
+    hash = JSON.stringify(activity);
+    if (wasRejected(hash)) { pendingSend = null; return; }
+    logMsg = `${logMsg} · fallback card (Discord rejected the full one)`;
+  }
   // Keepalive only re-asserts a VISIBLE frame — re-writing an already-cleared
   // presence would burn rate-limited writes on a no-op, all night, every night.
   const keepaliveMs = kind === 'clear' ? 0 : presenceKeepaliveMs();
@@ -564,6 +584,7 @@ function flushPendingSend() {
   pendingSend = null;
   if (!p || !connected || !client?.user) return;
   if (p.hash === lastSentHash) return; // state reverted to what's already shown
+  if (p.kind !== 'clear' && wasRejected(p.hash)) return; // refused while queued; next push falls back
   doSend(p);
 }
 
@@ -586,7 +607,12 @@ async function doSend({ kind, activity, hash, logMsg }) {
     log(logMsg);
   } catch (e) {
     recordHealth('actErr');
-    setHealthFacts({ actErrKind: activityErrorKind(e) });
+    const refused = kind !== 'clear' && typeof e?.code === 'number';
+    setHealthFacts({ actErrKind: activityErrorKind(e), actErrField: refused ? activityErrorField(e) : null });
+    if (refused) {
+      rejectedFrames.set(hash, Date.now());
+      if (rejectedFrames.size > 32) rejectedFrames.delete(rejectedFrames.keys().next().value);
+    }
     log('setActivity failed:', e.message, '|', e.stack?.split('\n').slice(0, 3).join(' | '));
     // A failed write usually means the IPC pipe died WITHOUT a 'disconnected'
     // event (Discord restart, socket reset, OS sleep). Left alone, `connected`

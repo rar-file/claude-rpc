@@ -182,8 +182,11 @@ directory (command name → last-used time).
 Discord disconnects, failed Discord logins, "Discord isn't running" retries (at
 most one per 10 minutes), failed presence writes and failed community reports,
 plus whether Discord is connected right now and the Claude Code `major.minor`
-version. `node` is the Node.js major version (`sea` for the packaged exe).
-Counts and enums only, no error messages. The local record is `health.json` in
+version. After a failed presence write it adds `aek`, a short error class
+(`timeout`, `discord:<code>` or an errno), and when Discord refused the card,
+`aef`: the name of the field it objected to (`assets.large_image`), picked from
+a fixed list of activity field names. `node` is the Node.js major version
+(`sea` for the packaged exe). Counts and enums only, no error messages. The local record is `health.json` in
 the state directory.
 
 What is **not** sent, ever: prompts, responses, file paths, file contents,

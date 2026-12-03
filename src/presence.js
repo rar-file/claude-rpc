@@ -213,8 +213,32 @@ export function resolveLargeImageKey(config, p, status, model) {
 // boundary isn't split into a lone surrogate.
 const TEXT_FIELDS = ['details', 'state', 'largeImageText', 'smallImageText'];
 const clampCp = (s, n) => { const a = Array.from(String(s)); return a.length > n ? a.slice(0, n).join('') : String(s); };
+const IMAGE_FIELDS = ['largeImageKey', 'smallImageKey'];
+const RPC_ACTIVITY_TYPES = new Set([0, 2, 3, 5]); // what SET_ACTIVITY accepts (no Streaming url support here)
+const posInt = (n) => Number.isInteger(n) && n > 0;
 export function sanitizeActivity(activity) {
   const a = { ...activity };
+  if (a.name != null) {
+    const n = clampCp(String(a.name).trim(), 128);
+    if (Array.from(n).length < 2) delete a.name; else a.name = n;
+  }
+  // Asset keys: an app asset name or an http(s)/mp: image URL. Never truncate
+  // (a cut URL is just a different bad key) — drop when empty or over 256.
+  for (const k of IMAGE_FIELDS) {
+    if (a[k] == null) continue;
+    const v = String(a[k]).trim();
+    if (!v || v.length > 256) delete a[k]; else a[k] = v;
+  }
+  if (!a.smallImageKey) delete a.smallImageText;
+  if (a.type != null && !RPC_ACTIVITY_TYPES.has(a.type)) delete a.type;
+  if (a.startTimestamp != null && !posInt(a.startTimestamp)) delete a.startTimestamp;
+  if (a.partySize != null || a.partyMax != null) {
+    if (!(posInt(a.partySize) && posInt(a.partyMax) && a.partySize <= a.partyMax)) { delete a.partySize; delete a.partyMax; }
+  }
+  if (a.partyId != null) {
+    const id = String(a.partyId).trim().slice(0, 128);
+    if (id) a.partyId = id; else delete a.partyId;
+  }
   for (const k of TEXT_FIELDS) {
     if (a[k] == null) continue;
     const v = clampCp(String(a[k]).trim(), 128);
@@ -227,6 +251,32 @@ export function sanitizeActivity(activity) {
     if (b.length) a.buttons = b; else delete a.buttons;
   }
   return a;
+}
+
+// The bare-bones card to fall back to when Discord rejects the full one: only
+// the fields that are plain text/number and already validated above. A
+// degraded card beats a blank one while we find out which field broke it.
+export function safeActivity(activity) {
+  const out = {};
+  for (const k of ['name', 'details', 'state', 'startTimestamp']) if (activity[k] != null) out[k] = activity[k];
+  return out;
+}
+
+// Which activity field a Discord rejection names, for the health report.
+// Only whitelisted field NAMES are ever extracted from Discord's message, in
+// the order they appear ("assets.large_image") — never any of its text/values.
+const ACTIVITY_FIELD_NAMES = new Set(['name', 'type', 'details', 'state', 'timestamps', 'start', 'end', 'assets',
+  'large_image', 'small_image', 'large_text', 'small_text', 'party', 'size', 'buttons', 'label', 'url', 'instance', 'secrets']);
+export function activityErrorField(e) {
+  const words = String((e && e.message) || '').toLowerCase().match(/[a-z_]+/g) || [];
+  let f = '';
+  for (const w of words) {
+    if (!ACTIVITY_FIELD_NAMES.has(w) || f.split('.').includes(w)) continue;
+    const next = f ? `${f}.${w}` : w;
+    if (next.length > 40) break;
+    f = next;
+  }
+  return f || null;
 }
 
 // Short, non-identifying class of a SET_ACTIVITY failure, for the health report.
