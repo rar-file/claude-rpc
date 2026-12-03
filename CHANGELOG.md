@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-03
+
 **Fixed**
 - **A card Discord refuses no longer gets resent all day.** When Discord rejected a presence update, the daemon resent the same update on every push, up to hundreds of failed writes a day, and the card stayed blank. It now stops resending that update for 10 minutes and shows a plain card (name, details, state and timer) in its place.
 - More fields are checked before sending: image keys (empty, or over 256 characters), activity type, start time and party size. A bad value is dropped on its own instead of failing the whole update.
@@ -970,7 +972,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.11.2...HEAD
+[1.11.2]: https://github.com/rar-file/claude-rpc/compare/v1.11.1...v1.11.2
 [1.11.1]: https://github.com/rar-file/claude-rpc/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/rar-file/claude-rpc/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/rar-file/claude-rpc/compare/v1.9.0...v1.10.0
