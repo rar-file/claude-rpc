@@ -37,7 +37,7 @@
 //   total:counters       {sessions, tokens} community totals, one JSON value
 //                        (legacy total:sessions / total:tokens are read only,
 //                        as the seed before the first combined write)
-//   seen:<instanceId>    last-seen {ts, version, osFamily, install?, upd?, feat?, h?, node?}, 30d TTL, refreshed
+//   seen:<instanceId>    last-seen {ts, first?, version, osFamily, install?, upd?, feat?, h?, node?}, 30d TTL, refreshed
 //                        at most daily (active-install marker)
 //   rate:<scope>:<instanceId> — per-instance limiter marker, 60s TTL
 //                        (scopes: report, profile, wrapped, pair-start)
@@ -309,10 +309,16 @@ export async function handleReport(request, env) {
   // active install; an upgraded version is still captured within a day.
   let seenFresh = false;
   let seenFrom = null, seenUpdatedAt = null;
+  // `first`: when this marker was created, so new installs can be counted.
+  // Markers that predate 2026-12-07 have none (their first sighting is unknown);
+  // one that lapsed past the 30-day TTL restarts as new — read it as "new or
+  // returning". Costs no extra write: it rides the existing marker write.
+  let seenFirst = Date.now();
   try {
     const prevSeen = await env.TOTALS.get(`seen:${body.instanceId}`);
     if (prevSeen) {
       const prev = JSON.parse(prevSeen);
+      seenFirst = Number.isFinite(prev.first) ? prev.first : null;
       // A version change is written straight away (≤1 extra write per install
       // per release) so update adoption is visible live, not a day later. The
       // previous version and when it changed are kept for that.
@@ -324,7 +330,7 @@ export async function handleReport(request, env) {
   if (!seenFresh) {
     await env.TOTALS.put(
       `seen:${body.instanceId}`,
-      JSON.stringify({ ts: Date.now(), version: body.version, osFamily: body.osFamily, ...usageFields(body), ...(seenFrom ? { from: seenFrom, updatedAt: seenUpdatedAt } : {}) }),
+      JSON.stringify({ ts: Date.now(), version: body.version, osFamily: body.osFamily, ...(seenFirst ? { first: seenFirst } : {}), ...usageFields(body), ...(seenFrom ? { from: seenFrom, updatedAt: seenUpdatedAt } : {}) }),
       { expirationTtl: SEEN_TTL_SECONDS },
     );
   }

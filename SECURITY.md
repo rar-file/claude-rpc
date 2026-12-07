@@ -202,7 +202,7 @@ values — only forward deltas since the last accepted report.
   The trade-off is disclosed here, in the README, and at install time.
 - **Auditable:** for these reports the Worker persists only one
   `total:counters` value (the two running sums, `{sessions, tokens}`), a
-  30-day `seen:<instanceId>` active-install marker (`{ts, version, osFamily, install, upd, feat, h, node}`,
+  30-day `seen:<instanceId>` active-install marker (`{ts, first, version, osFamily, install, upd, feat, h, node}`,
   refreshed at most daily), and rate-limit keys that expire within a minute.
   The source is in this repo.
 
