@@ -163,6 +163,19 @@ test('handleReport: rejects invalid JSON with 400', async () => {
   assert.equal(res.status, 400);
 });
 
+test('handleReport: seen marker keeps `first` across rewrites; legacy markers get none', async () => {
+  const env = makeEnv();
+  await handleReport(reportRequest(validBody), env);
+  const first = JSON.parse(await env.TOTALS.get(`seen:${validBody.instanceId}`)).first;
+  assert.ok(Number.isFinite(first), 'new marker carries first');
+  await handleReport(reportRequest({ ...validBody, version: '0.7.1' }), env);
+  assert.equal(JSON.parse(await env.TOTALS.get(`seen:${validBody.instanceId}`)).first, first);
+  const env2 = makeEnv();
+  await env2.TOTALS.put(`seen:${validBody.instanceId}`, JSON.stringify({ ts: 1, version: '0.6.0', osFamily: 'linux' }));
+  await handleReport(reportRequest(validBody), env2);
+  assert.equal(JSON.parse(await env2.TOTALS.get(`seen:${validBody.instanceId}`)).first, undefined);
+});
+
 test('handleReport: records a `seen:<id>` dedup marker', async () => {
   const env = makeEnv();
   await handleReport(reportRequest(validBody), env);

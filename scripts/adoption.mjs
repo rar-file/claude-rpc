@@ -32,6 +32,11 @@ const cmp = (a, b) => { const p = (x) => String(x).split('.').map(Number); const
 console.log(`${v.length} installs seen in 30d · ${v.filter((x) => now - x.ts < 24 * H).length} in 24h  (${new Date().toISOString().slice(0, 16)}Z)\n`);
 const by = {};
 for (const x of v) { const b = (by[x.version] ||= { n: 0, d1: 0, win32: 0, darwin: 0, linux: 0 }); b.n++; b[x.osFamily]++; if (now - x.ts < 24 * H) b.d1++; }
+const TRACK_START = Date.parse('2026-12-07T14:00:00Z'); // seen.first exists from here on
+const fresh = v.filter((x) => Number.isFinite(x.first));
+const nd = (days) => fresh.filter((x) => now - x.first < days * 24 * H).length;
+const os = (xs) => ['win32', 'darwin', 'linux'].map((o) => xs.filter((x) => x.osFamily === o).length).join('/');
+console.log(`new (or returning after 30d+) installs: 24h ${nd(1)} · 7d ${nd(7)} · since tracking began ${fresh.length}  (win/mac/linux ${os(fresh)}; tracking since ${new Date(TRACK_START).toISOString().slice(0, 10)})\n`);
 console.log('version   total  24h   win  mac  linux');
 for (const ver of Object.keys(by).sort(cmp).slice(0, 12)) {
   const b = by[ver];
