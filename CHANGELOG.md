@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [1.11.3] - 2026-12-10
+
 **Changed**
 - **New-install counts are now measurable.** The anonymous seen marker records the first time an install is seen, so the owner-only adoption snapshot can now report new (or returning after 30+ days) installs in the last 24 hours / 7 days / since tracking began (2026-12-07), broken down by operating system. No new data leaves the machine — same anonymous counters, no messages or paths. `claude-rpc community off` still turns it all off.
 
@@ -978,7 +980,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.11.2...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v1.11.3...HEAD
+[1.11.3]: https://github.com/rar-file/claude-rpc/compare/v1.11.2...v1.11.3
 [1.11.2]: https://github.com/rar-file/claude-rpc/compare/v1.11.1...v1.11.2
 [1.11.1]: https://github.com/rar-file/claude-rpc/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/rar-file/claude-rpc/compare/v1.10.0...v1.11.0
