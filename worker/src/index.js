@@ -326,7 +326,13 @@ export async function handleReport(request, env) {
       if (prev.version && prev.version !== body.version) { seenFrom = prev.version; seenUpdatedAt = Date.now(); }
       else if (prev.from) { seenFrom = prev.from; seenUpdatedAt = prev.updatedAt; }
     }
-  } catch { /* unreadable/corrupt → rewrite it */ }
+  } catch {
+    // Unreadable/corrupt marker: the read failed, so we cannot know whether
+    // this install pre-dates first-sighting tracking. Do not invent a
+    // `first` — rewrite the marker without it, so the install is excluded
+    // from new-install counts instead of being reborn as "new".
+    seenFirst = null;
+  }
   if (!seenFresh) {
     await env.TOTALS.put(
       `seen:${body.instanceId}`,

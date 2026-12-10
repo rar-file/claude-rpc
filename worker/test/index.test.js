@@ -176,6 +176,38 @@ test('handleReport: seen marker keeps `first` across rewrites; legacy markers ge
   assert.equal(JSON.parse(await env2.TOTALS.get(`seen:${validBody.instanceId}`)).first, undefined);
 });
 
+test('handleReport: a corrupt seen marker is rewritten without `first` (no rebirth as new)', async () => {
+  const env = makeEnv();
+  // A pre-existing install whose marker is unreadable must not be reborn
+  // as a brand-new install: the report still succeeds and totals advance,
+  // but the rewritten marker carries no `first`, so it is excluded from
+  // new-install counts.
+  await env.TOTALS.put(`seen:${validBody.instanceId}`, 'not-json{{{');
+  const res = await handleReport(reportRequest(validBody), env);
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.equal(j.totals.sessions, validBody.sessionsDelta);
+  assert.equal(j.totals.tokens, validBody.tokensDelta);
+  const seen = JSON.parse(env.TOTALS.store.get(`seen:${validBody.instanceId}`).value);
+  assert.equal(seen.first, undefined, 'corrupt marker rewritten without first');
+});
+
+test('handleReport: a throwing seen-marker read is rewritten without `first`', async () => {
+  const env = makeEnv();
+  const origGet = env.TOTALS.get.bind(env.TOTALS);
+  env.TOTALS.get = async (k) => {
+    if (k === `seen:${validBody.instanceId}`) throw new Error('kv boom');
+    return origGet(k);
+  };
+  const res = await handleReport(reportRequest(validBody), env);
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.equal(j.totals.sessions, validBody.sessionsDelta);
+  // Read the marker back from the store, not via the throwing get.
+  const seen = JSON.parse(env.TOTALS.store.get(`seen:${validBody.instanceId}`).value);
+  assert.equal(seen.first, undefined, 'failed read rewritten without first');
+});
+
 test('handleReport: records a `seen:<id>` dedup marker', async () => {
   const env = makeEnv();
   await handleReport(reportRequest(validBody), env);
