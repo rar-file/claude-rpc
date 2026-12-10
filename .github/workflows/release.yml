@@ -22,9 +22,9 @@ jobs:
     # Single-platform run, but across the full supported Node range (engines
     # says >=18, plus the current Active LTS) so the compatibility claim is
     # actually verified. The codebase is platform-neutral except for the SEA
-    # build step (which the `build` job covers per-OS), so testing once per
-    # Node version on Linux is enough to gate the build matrix and the publish
-    # jobs below.
+    # build step (which the `build-windows` / `build-macos` jobs cover per-OS),
+    # so testing once per Node version on Linux is enough to gate the build
+    # jobs and the publish jobs below.
     name: Test (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
@@ -54,36 +54,14 @@ jobs:
           npm --prefix worker ci
           npm --prefix worker test
 
-  build:
-    name: Build (${{ matrix.os }})
+  build-windows:
+    # Required: a Windows failure still blocks the GitHub Release (the
+    # `release` job below gates on this job succeeding). This is the old
+    # windows leg of the `build` matrix, split out so the macOS leg can be
+    # optional without weakening the Windows gate.
+    name: Build (windows-latest)
     needs: test
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest      # Apple Silicon — produces arm64 .dmg + .zip
-            cli-out: claude-rpc
-            artifact-name: claude-rpc-macos-arm64
-            # latest-mac.yml + the .zip (+ .blockmap) are the auto-update feed
-            # electron-updater reads: MacUpdater can only apply an update from
-            # a .zip listed in latest-mac.yml — the .dmg is for first installs.
-            # They MUST land in the release. Match latest*.yml, not *.yml:
-            # electron-builder also writes builder-debug.yml into dist/, which
-            # is not a feed file and collides between the two OS jobs at
-            # flatten time.
-            dist-glob: |
-              dashboard/dist/*.dmg
-              dashboard/dist/*.zip
-              dashboard/dist/latest*.yml
-              dashboard/dist/*.blockmap
-          - os: windows-latest    # x64 Windows — produces NSIS .exe + portable .exe
-            cli-out: claude-rpc.exe
-            artifact-name: claude-rpc-windows-x64
-            dist-glob: |
-              dashboard/dist/*.exe
-              dashboard/dist/latest*.yml
-              dashboard/dist/*.blockmap
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,11 +82,87 @@ jobs:
       # dashboard and Claude Code's hook runner invoke it (fully piped stdio,
       # no console). The exe used to ship without ever being run — a broken
       # SEA build or a stdio-context startup crash could reach users silently.
-      # A failure here fails the build job, which blocks BOTH the GitHub
-      # Release and the npm publish.
+      # A failure here fails this build job, which blocks the GitHub Release.
       - name: Smoke test CLI binary
         shell: bash
-        run: node scripts/smoke-exe.mjs dist/${{ matrix.cli-out }}
+        run: node scripts/smoke-exe.mjs dist/claude-rpc.exe
+
+      # Stage the binary into dashboard/resources/bin/ so electron-builder
+      # bundles it via extraResources.
+      - name: Stage CLI into dashboard
+        run: node scripts/prep-dashboard.js
+
+      # Dashboard deps + installer build.
+      - name: Install dashboard deps
+        working-directory: dashboard
+        run: npm ci
+
+      - name: Build installer (win)
+        working-directory: dashboard
+        run: npx electron-builder --win nsis portable --x64 --publish never
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: claude-rpc-windows-x64
+          path: |
+            dist/claude-rpc.exe
+            dashboard/dist/*.exe
+            dashboard/dist/latest*.yml
+            dashboard/dist/*.blockmap
+          if-no-files-found: error
+          retention-days: 14
+
+  build-macos:
+    # Optional: macOS arm64 runners are capacity-constrained. In v1.11.3
+    # (run #102) this build sat queued for 15 minutes and was then cancelled
+    # because no runner picked it up, which skipped the whole GitHub Release
+    # even though tests, the Windows build and npm all passed. A macOS
+    # failure or cancellation must not block a release any more.
+    # `continue-on-error` keeps a step failure from failing this job, and
+    # the `release` job below gates only on `build-windows`, so a failed or
+    # cancelled macOS build still lets the release publish. (Putting
+    # `continue-on-error` on one leg of the old `build` matrix would NOT
+    # have done this: GitHub collapses a matrix job into a single result
+    # for `needs`, so the builds had to be split into separate jobs.)
+    # Trade-off: a release cut while macOS failed ships no .dmg/.zip and no
+    # latest-mac.yml, so Mac users get no installer or auto-update for that
+    # version — they stay on the previous version rather than getting a
+    # broken update. The Windows installer and npm release still ship.
+    # Note: this stops a macOS *failure* from blocking the release, but a
+    # macOS job that is still *queued* still delays it — `needs` waits for
+    # every needed job to finish before the release job starts. Fully
+    # decoupling macOS (its own workflow, assets attached later) is a
+    # bigger change for later if queuing keeps stalling releases.
+    name: Build (macos-latest)
+    needs: test
+    runs-on: macos-latest
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '20'
+
+      # Root deps (esbuild, postject for the SEA build).
+      - name: Install root deps
+        run: npm ci
+
+      # Build the SEA CLI binary for THIS runner's platform.
+      - name: Build CLI binary
+        run: npm run build:exe
+
+      # Execute the exact binary we're about to ship, on THIS OS, the way the
+      # dashboard and Claude Code's hook runner invoke it (fully piped stdio,
+      # no console). The exe used to ship without ever being run — a broken
+      # SEA build or a stdio-context startup crash could reach users silently.
+      # A failure here fails this job, but macOS is optional: it does not
+      # block the GitHub Release.
+      - name: Smoke test CLI binary
+        shell: bash
+        run: node scripts/smoke-exe.mjs dist/claude-rpc
 
       # Stage the binary into dashboard/resources/bin/ so electron-builder
       # bundles it via extraResources.
@@ -121,7 +175,6 @@ jobs:
         run: npm ci
 
       - name: Build installer (mac)
-        if: runner.os == 'macOS'
         working-directory: dashboard
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -143,32 +196,42 @@ jobs:
       # recourse. scripts/mac-adhoc-sign.js signs in afterPack; this gate
       # fails the release if that ever silently stops happening.
       - name: Verify mac app signature (ad-hoc)
-        if: runner.os == 'macOS'
         run: |
           APP="dashboard/dist/mac-arm64/Claude RPC.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dv "$APP" 2>&1 | tee /tmp/sig.txt
           grep -q "Signature=adhoc" /tmp/sig.txt
 
-      - name: Build installer (win)
-        if: runner.os == 'Windows'
-        working-directory: dashboard
-        run: npx electron-builder --win nsis portable --x64 --publish never
-
       - name: Upload artifacts
+        # latest-mac.yml + the .zip (+ .blockmap) are the auto-update feed
+        # electron-updater reads: MacUpdater can only apply an update from
+        # a .zip listed in latest-mac.yml — the .dmg is for first installs.
+        # They MUST land in the release. Match latest*.yml, not *.yml:
+        # electron-builder also writes builder-debug.yml into dist/, which
+        # is not a feed file and collides between the two OS jobs at
+        # flatten time.
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ${{ matrix.artifact-name }}
+          name: claude-rpc-macos-arm64
           path: |
-            dist/${{ matrix.cli-out }}
-            ${{ matrix.dist-glob }}
+            dist/claude-rpc
+            dashboard/dist/*.dmg
+            dashboard/dist/*.zip
+            dashboard/dist/latest*.yml
+            dashboard/dist/*.blockmap
           if-no-files-found: error
           retention-days: 14
 
   release:
     name: Publish GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # macOS is optional: this job runs once the Windows build has succeeded,
+    # even if the macOS build failed or was cancelled. `!cancelled()`
+    # overrides the default success() gate so a failed/cancelled macOS job
+    # doesn't skip this job, while still respecting a user cancelling the
+    # whole run. It publishes whatever artifacts exist — if macOS produced
+    # nothing, the release ships the Windows installer (+ feed) only.
+    needs: [build-windows, build-macos]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build-windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the GitHub Release and upload its assets
@@ -213,7 +276,8 @@ jobs:
   publish-npm:
     name: Publish to npm
     # Gated on tests only: a stalled macOS runner (v1.6.0, v1.7.0) must not
-    # hold the npm release hostage. The GitHub Release still waits on build.
+    # hold the npm release hostage. The GitHub Release now gates only on the
+    # Windows build — macOS is optional.
     needs: test
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
