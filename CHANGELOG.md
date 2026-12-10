@@ -4,6 +4,12 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Changed**
+- **New-install counts are now measurable.** The anonymous seen marker records the first time an install is seen, so the owner-only adoption snapshot can now report new (or returning after 30+ days) installs in the last 24 hours / 7 days / since tracking began (2026-12-07), broken down by operating system. No new data leaves the machine — same anonymous counters, no messages or paths. `claude-rpc community off` still turns it all off.
+
+**Fixed**
+- **A failed read of the seen marker no longer rebirths an old install as new.** If the stored marker could not be read (a failed KV read or corrupt JSON), the marker was rewritten with a fresh first-seen time, permanently counting a pre-existing install as a new one. It is now rewritten without a first-seen time, so it is excluded from new-install counts instead.
+
 ## [1.11.2] - 2026-12-03
 
 **Fixed**
