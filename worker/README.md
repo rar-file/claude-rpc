@@ -58,7 +58,7 @@ detail (it is listed at the top of [`src/index.js`](src/index.js)); in short:
 | Keys | What | TTL |
 | ---- | ---- | --- |
 | `total:counters` | the community `{sessions, tokens}` totals | none |
-| `seen:<instanceId>` | last-seen `{ts, version, osFamily}` (active-install marker, refreshed at most daily) | 30 days |
+| `seen:<instanceId>` | last-seen `{ts, first?, version, osFamily}` (active-install marker, refreshed at most daily; `first` is when the install was first seen, absent for markers that predate 2026-12-07 or could not be read) | 30 days |
 | `rate:<scope>:<instanceId>`, `rate:ip:<ip>:<window>` | rate-limiter markers / counters | 60s |
 | `ref:<source>` | referral count per allowlisted source | none |
 | `pf:`, `handle:`, `alias:`, `board:index`, `gh:` | opt-in profiles (per-machine slices, optional per-day series), handle ownership, machine links, the leaderboard index, GitHub login links | unverified profiles 90 days, otherwise none |
