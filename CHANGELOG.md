@@ -4,6 +4,10 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+- A Claude Code session opened before setup (or before a hook repair) now shows on Discord. Claude Code loads hooks only when a session starts, so such a session used to stay invisible until Claude was restarted; the daemon now picks it up from its transcript.
+- Auto-update installs a release shortly after its 2-hour settling window instead of waiting for the next 6-hourly check (up to 12 hours behind before).
+
 ## [2.0.1] - 2026-12-11
 
 **Fixed**
