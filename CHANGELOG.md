@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-11
+
 **Fixed**
 - A Claude Code session opened before setup (or before a hook repair) now shows on Discord. Claude Code loads hooks only when a session starts, so such a session used to stay invisible until Claude was restarted; the daemon now picks it up from its transcript.
 - Auto-update installs a release shortly after its 2-hour settling window instead of waiting for the next 6-hourly check (up to 12 hours behind before).
@@ -1014,7 +1016,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/rar-file/claude-rpc/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/rar-file/claude-rpc/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/rar-file/claude-rpc/compare/v1.11.3...v2.0.0
 [1.11.3]: https://github.com/rar-file/claude-rpc/compare/v1.11.2...v1.11.3
