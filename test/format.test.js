@@ -69,6 +69,20 @@ test('applyIdle: claudeClosed still wipes when the only live transcript is the c
   assert.equal(r.status, 'stale', 'single-session close still clears');
 });
 
+test('applyIdle: an idle hooked session yields to a live transcript written after its last hook', () => {
+  const s = baseState({ status: 'idle', cwd: '/tmp/proj', lastActivity: now() - 40_000,
+    liveSessions: [{ cwd: '/tmp/unhooked', mtime: now() - 3_000 }] });
+  const r = applyIdle(s, { staleSessionMin: 5 });
+  assert.equal(r.status, 'working');
+  assert.equal(r.cwd, '/tmp/unhooked');
+});
+
+test('applyIdle: idle stays idle when the live transcript is its own last turn', () => {
+  const s = baseState({ status: 'idle', cwd: '/tmp/proj', lastActivity: now() - 20_000,
+    liveSessions: [{ cwd: '/tmp/proj', mtime: now() - 18_000 }] });
+  assert.equal(applyIdle(s, { staleSessionMin: 5 }).status, 'idle');
+});
+
 test('applyIdle: working stays working with fresh activity', () => {
   const s = baseState({ status: 'working' });
   const r = applyIdle(s, { staleSessionMin: 5 });
