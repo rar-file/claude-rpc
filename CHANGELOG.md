@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-11
+
 **Fixed**
 - **Windows setup no longer gives up when the install path has spaces or accented letters.** 2.0.0 refused to wire hooks when Windows couldn't shorten the path, so setup stopped before starting the daemon and no card appeared. It now wires a form every hook shell can run.
 - **A Discord connection that accepts but never answers no longer blocks the card.** The daemon used to retry that same connection forever; it now moves on to any other Discord connection on the machine, and waits at most a minute between retries instead of five.
@@ -1008,7 +1010,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/rar-file/claude-rpc/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/rar-file/claude-rpc/compare/v1.11.3...v2.0.0
 [1.11.3]: https://github.com/rar-file/claude-rpc/compare/v1.11.2...v1.11.3
 [1.11.2]: https://github.com/rar-file/claude-rpc/compare/v1.11.1...v1.11.2
