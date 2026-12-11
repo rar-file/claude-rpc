@@ -137,7 +137,7 @@ test('candidatePaths returns the 10 named pipes on win32', () => {
 });
 
 // ── getTempDir (C5: unresolvable runtime dir retries with the raw value) ──
-test('getTempDir resolves XDG_RUNTIME_DIR, and falls back to /tmp when it does not exist', (t) => {
+test('getTempDir resolves XDG_RUNTIME_DIR, and falls back to /tmp when it does not exist', { skip: process.platform === 'win32' && 'Discord uses named pipes on Windows; there is no /tmp' }, (t) => {
   const prev = process.env.XDG_RUNTIME_DIR;
   t.after(() => { if (prev === undefined) delete process.env.XDG_RUNTIME_DIR; else process.env.XDG_RUNTIME_DIR = prev; });
   process.env.XDG_RUNTIME_DIR = '/tmp';
@@ -148,7 +148,7 @@ test('getTempDir resolves XDG_RUNTIME_DIR, and falls back to /tmp when it does n
   assert.equal(getTempDir(), '/tmp');
 });
 
-test('candidatePaths still finds /tmp sockets when XDG_RUNTIME_DIR is stale', (t) => {
+test('candidatePaths still finds /tmp sockets when XDG_RUNTIME_DIR is stale', { skip: process.platform === 'win32' && 'Discord uses named pipes on Windows; there is no /tmp' }, (t) => {
   // Never touch a pre-existing /tmp/discord-ipc-0: on a dev laptop that is
   // Discord's live socket, and unlinking it would cut new IPC connections
   // until Discord restarts. Skip instead; CI has no Discord running.
@@ -316,6 +316,35 @@ test('login rejects when no Discord socket can be reached', async (t) => {
   });
   t.after(() => client.destroy());
   await assert.rejects(() => client.login(), /Could not connect/);
+});
+
+test('destroy() marks in-flight requests torndown; a peer close does not', async (t) => {
+  const run = async (end) => {
+    const fake = await startFakeDiscord(t, { onHandshake: (s) => sendReady(s, { username: 'x' }) });
+    const client = new Client({ clientId: '1', transport: { type: 'ipc', pathList: [fake.sockPath] } });
+    t.after(() => client.destroy());
+    await client.login();
+    const failed = client.user.setActivity({ details: 'x' }).then(() => null, (e) => e);
+    end(client, fake);
+    return failed;
+  };
+  const ours = await run((c) => c.destroy());
+  assert.deepEqual([ours.code, ours.torndown], ['ECONNRESET', true]);
+  const theirs = await run((_, f) => f.getConn().destroy());
+  assert.deepEqual([theirs.code, theirs.torndown], ['ECONNRESET', undefined]);
+});
+
+test('a close before READY is a failed login, not a disconnect', async (t) => {
+  const fake = await startFakeDiscord(t);
+  const client = new Client({ clientId: '1', transport: { type: 'ipc', pathList: [fake.sockPath] } });
+  t.after(() => client.destroy());
+  let drops = 0;
+  client.on('disconnected', () => drops++);
+  const login = client.login().then(() => null, (e) => e);
+  while (!fake.getConn()) await new Promise((r) => setTimeout(r, 5));
+  fake.getConn().destroy();
+  assert.equal((await login).code, 'ECONNRESET');
+  assert.equal(drops, 0);
 });
 
 test('server close after ready emits disconnected', async (t) => {

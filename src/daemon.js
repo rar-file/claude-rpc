@@ -163,6 +163,9 @@ let lastSentHash = '';
 let lastSentAt = 0;       // ms of the last write ATTEMPT (success or fail → back off either way)
 let pendingSend = null;   // { kind, activity, hash, logMsg, keepalive } coalesced during the gap; latest wins
 let flushTimer = null;
+// A write is awaiting Discord's reply. Never stack a second one behind it: when
+// Discord stops answering, the stack all fails at once on the 10s deadline.
+let sendInFlight = false;
 // Timestamps (ms) of recent write ATTEMPTS (set + clear both hit Discord), for
 // the sliding-window rate cap below. The per-write gap alone leaves the daemon
 // riding Discord's ~5-per-20s SET_ACTIVITY ceiling — many triggers fire and a
@@ -569,12 +572,13 @@ function transmit(kind, activity, logMsg) {
   });
   if (d.action === 'skip') { pendingSend = null; return; }
   if (reassert) logMsg = `${logMsg} · keepalive re-assert`;
-  if (d.action === 'send') { doSend({ kind, activity, hash, logMsg }); return; }
+  if (d.action === 'send' && !sendInFlight) { doSend({ kind, activity, hash, logMsg }); return; }
   // defer — remember the LATEST payload and flush it once when the gap expires.
   // A deferred keepalive re-assert carries the same hash by design; flag it
   // so flushPendingSend doesn't drop it as a duplicate (C4).
   pendingSend = { kind, activity, hash, logMsg, keepalive: reassert };
-  if (!flushTimer) {
+  // Behind an in-flight write, doSend picks it up when that one settles.
+  if (d.action === 'defer' && !flushTimer) {
     flushTimer = setTimeout(flushPendingSend, d.waitMs);
     if (flushTimer.unref) flushTimer.unref();
   }
@@ -582,6 +586,7 @@ function transmit(kind, activity, logMsg) {
 
 function flushPendingSend() {
   flushTimer = null;
+  if (sendInFlight) return; // doSend re-routes pendingSend when it settles
   const p = pendingSend;
   pendingSend = null;
   if (!p || !connected || !client?.user) return;
@@ -604,15 +609,24 @@ async function doSend({ kind, activity, hash, logMsg }) {
   recentSends.push(lastSentAt);
   const cutoff = lastSentAt - activityWindowMs();
   if (recentSends[0] <= cutoff) recentSends = recentSends.filter((t) => t > cutoff);
+  const sender = client;
+  sendInFlight = true;
   try {
     if (kind === 'clear') await client.user.clearActivity();
     else await client.user.setActivity(activity);
     lastSentHash = hash;
+    // An acked write is what proves the connection works, so it (not READY)
+    // resets the backoff: a Discord that accepts us and then drops or ignores
+    // every write would otherwise be reconnected to every few seconds forever.
+    reconnectDelayMs = RECONNECT_BASE_MS;
     log(logMsg);
   } catch (e) {
+    // We tore this connection down ourselves; whatever caused that has already
+    // been recorded, and acting again could bounce its replacement.
+    if (e?.torndown || client !== sender) return;
     recordHealth('actErr');
     const refused = kind !== 'clear' && typeof e?.code === 'number';
-    setHealthFacts({ actErrKind: activityErrorKind(e), actErrField: refused ? activityErrorField(e) : null });
+    setHealthFacts({ actErrKind: activityErrorKind(e, { bareCard: refused && hash === JSON.stringify(safeActivity(activity)) }), actErrField: refused ? activityErrorField(e) : null });
     if (refused) {
       rejectedFrames.set(hash, Date.now());
       if (rejectedFrames.size > 32) rejectedFrames.delete(rejectedFrames.keys().next().value);
@@ -630,6 +644,13 @@ async function doSend({ kind, activity, hash, logMsg }) {
       resetTransmit();
       try { client?.destroy(); } catch { /* already gone */ }
       scheduleReconnect('setActivity failed');
+    }
+  } finally {
+    sendInFlight = false;
+    const p = pendingSend;
+    if (p && !flushTimer && connected && client?.user) {
+      pendingSend = null;
+      transmit(p.kind, p.activity, p.logMsg); // re-checks the rate limit
     }
   }
 }
@@ -677,8 +698,6 @@ async function connect() {
     if (client !== self) return;
     connected = true;
     setHealthFacts({ connected: true });
-    // Reset backoff so the next outage also starts at RECONNECT_BASE_MS.
-    reconnectDelayMs = RECONNECT_BASE_MS;
     lastAbsentLogAt = 0;
     bridgeClient = isBridgeUser(client.user);
     if (bridgeClient) {

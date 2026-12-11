@@ -377,18 +377,23 @@ export class Client extends EventEmitter {
   }
 
   // Fail every in-flight request so awaiters don't hang forever.
-  _rejectPending(message) {
+  // `torndown` marks requests WE abandoned (destroy()), as opposed to ones the
+  // peer dropped, so callers don't count our own cleanup as a new failure.
+  _rejectPending(message, torndown = false) {
     for (const { reject, timer } of this._pending.values()) {
       clearTimeout(timer);
       const err = new Error(message);
       err.code = 'ECONNRESET';
+      if (torndown) err.torndown = true;
       reject(err);
     }
     this._pending.clear();
   }
 
   _onClose(reason) {
-    const wasConnected = this._connected || !!this.socket;
+    // Only a connection that reached READY can "disconnect". A close before
+    // that is a failed login, already reported by login()'s rejection.
+    const wasConnected = this._connected;
     this._rejectPending(typeof reason === 'string' ? reason : 'Connection closed');
     if (this._readyReject && !this._connected) {
       const err = new Error('Connection closed before ready');
@@ -419,7 +424,7 @@ export class Client extends EventEmitter {
     // Reject in-flight requests (mirrors _onClose) — a pushPresence parked on
     // `await setActivity` when the watchdog tears the client down must settle,
     // not leak as a forever-pending promise.
-    this._rejectPending('Client destroyed');
+    this._rejectPending('Client destroyed', true);
     this._teardownSocket();
     this._connected = false;
   }
