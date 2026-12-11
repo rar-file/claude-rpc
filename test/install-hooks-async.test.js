@@ -81,23 +81,20 @@ test('installHooks: the wired command runs through sh, like Claude Code\'s hook 
   assert.equal(JSON.parse(r.stdout.trim()).continue, true);
 });
 
-// B1: a quoted hook command (win32, 8.3 disabled, spaced launcher path) must
-// fail loudly instead of wiring a PowerShell-broken form (#48).
 function installWithOpts(home, optsJson) {
   return spawnSync(process.execPath, ['--input-type=module', '-e',
     `const { installHooks } = await import(${JSON.stringify(pathToFileURL(INSTALL).href)}); try { installHooks('x', { silent: true, ...${optsJson} }); } catch (e) { console.error('CODE:' + e.code + ' ' + e.message); process.exit(42); }`],
   { env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
 }
 
-test('installHooks: quoted win32 hook command throws HOOK_QUOTED and writes nothing', (t) => {
+test('installHooks: an unshortenable win32 node path wires bare `node`, not a quoted launcher (#48)', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'rpc-quoted-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  // A path that doesn't exist has no 8.3 short name, even on a real Windows
-  // box (where C:/Program Files shortens fine and wires unquoted).
-  const r = installWithOpts(home, `{ platform: 'win32', node: 'C:/No Such Dir/node.exe' }`);
-  assert.equal(r.status, 42, r.stderr);
-  assert.match(r.stderr, /CODE:HOOK_QUOTED/);
-  assert.equal(existsSync(join(home, '.claude', 'settings.json')), false, 'nothing wired');
+  // A path that doesn't exist has no 8.3 short name, even on real Windows.
+  const r = installWithOpts(home, `{ platform: 'win32', node: 'C:/No Such Dir/node.exe', script: 'C:/Users/José X/claude-rpc/src/hook.js' }`);
+  assert.equal(r.status, 0, r.stderr);
+  const { hooks } = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.equal(hooks.Stop[0].hooks[0].command, 'node "C:/Users/José X/claude-rpc/src/hook.js" Stop');
 });
 
 test('installHooks: the same spaced path on POSIX wires normally (quoting is the norm there)', (t) => {

@@ -192,9 +192,13 @@ let daemonScript = DAEMON_SCRIPT;
 // The command Claude Code runs for `event`. See shell-path.js for why Windows
 // paths are emitted bare / 8.3 instead of quoted (PowerShell hook shells).
 export function hookCommand(exePath, event, { script = hookScript, node = process.execPath, platform = process.platform } = {}) {
-  return IS_PACKAGED
-    ? `${hookWord(exePath, { platform })} hook ${event}`
-    : `${hookWord(node, { platform })} ${hookWord(script, { platform })} ${event}`;
+  if (IS_PACKAGED) return `${hookWord(exePath, { platform })} hook ${event}`;
+  let launcher = hookWord(node, { platform });
+  // PowerShell can't run a command that starts with a quote (#48). When the
+  // node path needs quoting and has no 8.3 short name, lead with bare `node`:
+  // every shell runs it, and quotes further along the line are fine.
+  if (platform === 'win32' && launcher.startsWith('"')) launcher = 'node';
+  return `${launcher} ${hookWord(script, { platform })} ${event}`;
 }
 
 export function installHooks(exePath, { silent = false, ccVersion = detectClaudeCodeVersion(), platform = process.platform, node, script } = {}) {
@@ -220,17 +224,6 @@ export function installHooks(exePath, { silent = false, ccVersion = detectClaude
   for (const event of events) {
     const bucket = settings.hooks[event] = settings.hooks[event] || [];
     const wanted = cmdFor(event);
-    // A quoted first word is PowerShell-broken (#48): a leading quoted
-    // string parses as an expression, not a command. It only arises on
-    // win32 when 8.3 short names are disabled and the launcher path has
-    // spaces. Wiring it anyway would report success and leave every hook
-    // dead — fail loudly instead, with the fix. (POSIX hooks are quoted by
-    // design, so this is win32-only.)
-    if (platform === 'win32' && wanted.startsWith('"')) {
-      const err = new Error('hook command would be quoted, which PowerShell rejects as an expression, not a command (#48): 8.3 short names are disabled on this volume and the launcher path contains spaces. Install Node / claude-rpc to a path without spaces (e.g. C:\\claude-rpc), then re-run setup.');
-      err.code = 'HOOK_QUOTED';
-      throw err;
-    }
     const shape = (h) => {
       const { async: _drop, ...rest } = h;
       return ASYNC_EVENTS.has(event)
@@ -907,7 +900,8 @@ export function selfHealOnUpdate({ exePath = null, silent = true } = {}) {
   if (from === VERSION && fromHooks === hooksLine) return { changed: false, from, rewired: false };
   const exe = exePath || ((IS_PACKAGED && existsSync(CANONICAL_EXE)) ? CANONICAL_EXE : process.execPath);
   let rewired = false;
-  try { rewired = installHooks(exe, { silent }); } catch { /* best-effort — a hook re-wire must never block daemon startup */ }
+  let hooksOk = true;
+  try { rewired = installHooks(exe, { silent }); } catch { hooksOk = false; /* a hook re-wire must never block daemon startup */ }
   try { migrateConfig({ silent }); } catch { /* best-effort */ }
   // Carry the login autostart forward too — an update should leave the daemon
   // coming up at login, not only on the next Claude Code session — unless the
@@ -922,7 +916,8 @@ export function selfHealOnUpdate({ exePath = null, silent = true } = {}) {
       Promise.resolve(addStartupEntry(exe)).catch(() => {});
     }
   } catch { /* best-effort */ }
-  try {
+  // Unstamped when the hooks didn't take, so the next start tries again.
+  if (hooksOk) try {
     mkdirSync(dirname(VERSION_STAMP), { recursive: true });
     writeFileSync(VERSION_STAMP, VERSION + '\n' + hooksLine + '\n');
   } catch { /* unwritable — we'll just self-heal again next start, which is harmless (idempotent) */ }

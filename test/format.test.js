@@ -54,6 +54,12 @@ test('applyIdle: claudeClosed defers to a live SIBLING in a different cwd', () =
   assert.equal(r.cwd, '/tmp/other');
 });
 
+test('applyIdle: claudeClosed yields to a same-cwd transcript written well after the close', () => {
+  const s = baseState({ claudeClosed: true, cwd: '/tmp/proj', lastActivity: now() - 60_000,
+    liveSessions: [{ cwd: '/tmp/proj', mtime: now() }] });
+  assert.equal(applyIdle(s).status, 'working');
+});
+
 test('applyIdle: claudeClosed still wipes when the only live transcript is the closed one', () => {
   // The just-closed session's own transcript is briefly still fresh (same cwd) —
   // it must NOT keep the card up.

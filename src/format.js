@@ -916,7 +916,10 @@ export function applyIdle(state, cfg = {}) {
   // idle over A's work — isn't fully fixed here (the hook can't see live
   // transcripts); it self-heals on A's next hook. See MEMORY/SECURITY notes.
   if (state.claudeClosed) {
-    const sibling = liveSessions.find((s) => s.cwd && s.cwd !== state.cwd && now - (s.mtime || 0) <= staleMs);
+    // A transcript in the SAME cwd still being written well after the close is a
+    // new or resumed session whose hooks aren't reaching us: show it too.
+    const sibling = liveSessions.find((s) => s.cwd && now - (s.mtime || 0) <= staleMs
+      && (s.cwd !== state.cwd || (s.mtime || 0) - last > 15_000));
     return sibling ? borrowLiveSession(state, [sibling], now) : staleWipe(state);
   }
 

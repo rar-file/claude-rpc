@@ -118,8 +118,11 @@ export function classifyHookCommand(cmd, {
   if (platform === 'win32' && c.startsWith('"')) return 'quoted';
   const m = c.match(/^"([^"]+)"|^(\S+)/);
   const launcher = m ? (m[1] ?? m[2]) : '';
-  if (launcher && !launcher.includes('/') && !launcher.includes('\\')) return 'legacy';
-  if (launcher && !exists(launcher)) return 'dead';
+  // Bare `node` + an absolute script is how Windows hooks are written when the
+  // node path can't be spelled without quotes (install.js hookCommand).
+  const bareNode = platform === 'win32' && /^node "?[a-z]:[\\/]/i.test(c);
+  if (!bareNode && launcher && !launcher.includes('/') && !launcher.includes('\\')) return 'legacy';
+  if (!bareNode && launcher && !exists(launcher)) return 'dead';
   // Windows hooks may carry the 8.3 short form of the path (shell-path.js).
   const wired = (p) => c.includes(p) || c.includes(p.replace(/\\/g, '/')) || c.includes(hookWord(p).replace(/"/g, ''));
   if (packaged && !wired(canonicalExe)) return 'stale';

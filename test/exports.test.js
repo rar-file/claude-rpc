@@ -271,6 +271,8 @@ test('classifyHookCommand: legacy / dead / stale / ok against each install mode'
   assert.equal(classifyHookCommand('"C:/Program Files/nodejs/node.exe" "C:/x/hook.js" SessionStart', { ...npm, platform: 'linux' }), 'stale');
   assert.equal(classifyHookCommand('"C:/rpc/claude-rpc.exe" hook Stop', { ...pkg, platform: 'win32' }), 'quoted', 'the packaged form is quoted-broken too when the path has spaces');
   assert.equal(classifyHookCommand('C:/rpc/claude-rpc.exe hook Stop', { ...pkg, platform: 'win32' }), 'ok', 'the bare packaged form is fine');
+  const spaced = { ...npm, platform: 'win32', hookScript: 'C:/a b/hook.js' };
+  assert.equal(classifyHookCommand('node "C:/a b/hook.js" Stop', spaced), 'ok', 'bare node + absolute script');
 });
 
 test('ipcStateFromLog: most-recent line wins (up / down / unknown)', () => {
