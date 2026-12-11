@@ -17,7 +17,7 @@ import {
 } from './paths.js';
 import { findLiveSessions } from './scanner.js';
 import { listSessionStates, readActiveState } from './state.js';
-import { isAlive, isStopped, readDaemonInfo, BEAT_STALE_MS } from './ensure-daemon.js';
+import { isAlive, isStopped, readDaemonInfo, readSpawnFailures, SPAWN_FAILURES_THRESHOLD, BEAT_STALE_MS } from './ensure-daemon.js';
 import { detectGithubUrl } from './git.js';
 import { VERSION } from './version.js';
 import { resolveVisibility, listPrivateCwds, detectGithubPrivate } from './privacy.js';
@@ -109,8 +109,13 @@ export function classifyHookCommand(cmd, {
   canonicalExe = CANONICAL_EXE,
   hookScript = HOOK_SCRIPT,
   exists = existsSync,
+  platform = process.platform,
 } = {}) {
   const c = String(cmd || '');
+  // A leading quoted word is PowerShell-broken (#48): on win32 a quoted
+  // string at the start of a command parses as an expression, not a
+  // command. POSIX hooks are quoted by design, so this is win32-only.
+  if (platform === 'win32' && c.startsWith('"')) return 'quoted';
   const m = c.match(/^"([^"]+)"|^(\S+)/);
   const launcher = m ? (m[1] ?? m[2]) : '';
   if (launcher && !launcher.includes('/') && !launcher.includes('\\')) return 'legacy';
@@ -241,7 +246,7 @@ function checkHooks() {
     const ours = bucket.flatMap((e) => e.hooks || []).find((h) => isOurHook(h));
     if (!ours) { missing.push(event); continue; }
     const cls = classifyHookCommand(ours.command);
-    if (cls === 'legacy' || cls === 'dead') broken.push(cls);
+    if (cls === 'legacy' || cls === 'dead' || cls === 'quoted') broken.push(cls);
     else if (cls === 'stale') stale.push(event);
   }
   if (missing.length === 0 && stale.length === 0 && broken.length === 0) {
@@ -251,11 +256,15 @@ function checkHooks() {
     check('hooks registered', 'fail', 'no claude-rpc hooks found',
       'run `claude-rpc setup` to register hooks', 'setup');
   } else if (broken.length > 0) {
-    check('hooks registered', 'fail',
-      broken.includes('legacy')
+    const detail = broken.includes('quoted')
+      ? `${broken.length} quoted — PowerShell parses a leading quoted string as an expression, not a command (#48); 8.3 short names are disabled on this volume`
+      : broken.includes('legacy')
         ? `${broken.length} PATH-dependent (pre-v0.19.1) — fail as \`claude-rpc: command not found\` under Claude Code's hook shell`
-        : `${broken.length} pointing at a launcher that's gone from disk`,
-      'run `claude-rpc setup` to rewrite hooks as absolute, PATH-independent commands', 'setup');
+        : `${broken.length} pointing at a launcher that's gone from disk`;
+    const hint = broken.includes('quoted')
+      ? 'install Node / claude-rpc to a path without spaces, then run `claude-rpc setup`'
+      : 'run `claude-rpc setup` to rewrite hooks as absolute, PATH-independent commands';
+    check('hooks registered', 'fail', detail, hint, 'setup');
   } else if (missing.length > 0) {
     check('hooks registered', 'warn', `missing: ${missing.join(', ')}`,
       'run `claude-rpc setup` to add the missing events', 'setup');
@@ -408,6 +417,23 @@ export function classifySessionState({ sessionCount, legacyExists, active, liveT
   return { label: 'session state', status: 'info', detail: `${detail} · no session active` };
 }
 
+// Consecutive daemon-spawn failures recorded by the SessionStart hook.
+// A couple of failures can be a transient blip (warn); a run of them means
+// the daemon is not coming up and presence is dead (fail).
+function checkDaemonSpawnFailures() {
+  const rec = readSpawnFailures();
+  if (!rec) { check('daemon spawn failures', 'pass', 'none recorded'); return; }
+  const detail = `${rec.count} consecutive SessionStart spawn failure${rec.count === 1 ? '' : 's'}` +
+    (rec.lastError ? ` (last: ${rec.lastError})` : '');
+  if (rec.count >= SPAWN_FAILURES_THRESHOLD) {
+    check('daemon spawn failures', 'fail', detail,
+      'daemon is not starting — see the daemon log, then re-run `claude-rpc setup`');
+  } else {
+    check('daemon spawn failures', 'warn', detail,
+      'daemon failed to start — if it persists, re-run `claude-rpc setup`');
+  }
+}
+
 function checkState() {
   try {
     const sessions = listSessionStates();
@@ -554,6 +580,7 @@ export function runDoctor() {
   section('Daemon');
   checkDaemon();
   checkDaemonLog();
+  checkDaemonSpawnFailures();
   checkState();
 
   section('Data');

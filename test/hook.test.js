@@ -9,8 +9,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const TMP = mkdtempSync(join(tmpdir(), 'rpc-hook-'));
@@ -447,4 +447,33 @@ test('PostCompact clears compacting: auto resumes work, manual goes idle', () =>
   processHookEvent('PostCompact', {}, 5004);
   s = readState();
   assert.equal(s.status, 'idle');
+});
+
+// ── spawn-failure counter (B6): cleared only when a daemon is actually up ──
+// SessionStart must not clear the counter on a null return (spawn attempted
+// but not yet claimed, or within the cooldown with the daemon still down) —
+// that used to erase real failure records. With no daemon alive the counter
+// survives; with one alive it is cleared.
+test('SessionStart with no daemon alive leaves the spawn-failure counter alone', async () => {
+  const { recordSpawnFailure, readSpawnFailures } = await import('../src/ensure-daemon.js');
+  const { SPAWN_FAILURES_PATH } = await import('../src/paths.js');
+  recordSpawnFailure(new Error('boom'), SPAWN_FAILURES_PATH);
+  assert.equal(readSpawnFailures(SPAWN_FAILURES_PATH).count, 1);
+  processHookEvent('SessionStart', { cwd: '/tmp/proj' });
+  assert.equal(readSpawnFailures(SPAWN_FAILURES_PATH)?.count, 1, 'no daemon up → counter kept');
+});
+
+test('SessionStart with a live daemon clears the spawn-failure counter', async (t) => {
+  const { recordSpawnFailure, readSpawnFailures, clearSpawnFailures } = await import('../src/ensure-daemon.js');
+  const { SPAWN_FAILURES_PATH, PID_PATH, DAEMON_INFO_PATH } = await import('../src/paths.js');
+  t.after(() => { for (const p of [PID_PATH, DAEMON_INFO_PATH, SPAWN_FAILURES_PATH]) { try { unlinkSync(p); } catch {} } });
+  clearSpawnFailures(SPAWN_FAILURES_PATH); // the no-daemon test above leaves its counter behind
+  // Fake a live daemon: the pid file + heartbeat name this very test process.
+  mkdirSync(dirname(PID_PATH), { recursive: true });
+  writeFileSync(PID_PATH, String(process.pid));
+  writeFileSync(DAEMON_INFO_PATH, JSON.stringify({ pid: process.pid, beatAt: Date.now() }));
+  recordSpawnFailure(new Error('boom'), SPAWN_FAILURES_PATH);
+  assert.equal(readSpawnFailures(SPAWN_FAILURES_PATH).count, 1);
+  processHookEvent('SessionStart', { cwd: '/tmp/proj' });
+  assert.equal(readSpawnFailures(SPAWN_FAILURES_PATH), null, 'daemon alive → counter cleared');
 });

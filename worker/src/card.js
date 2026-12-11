@@ -21,10 +21,8 @@ const PALETTE = {
   rust: '#c2491e', amber: '#c0851f', blue: '#3f6f9f', grass: '#4a9462', tape: '#f2d76e',
 };
 
-function escapeXml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+// Shared XML escaper lives in ../../src/svg.js (was a 7-way copy).
+import { escapeXml } from '../../src/svg.js';
 
 // ── vector marks (all symmetric about cx, sized ~ s) ─────────────────────
 
@@ -99,7 +97,7 @@ function statBox(x, value, label, color, iconFn, tilt) {
 // p: the publicProfile shape { handle, displayName, githubUser, verified,
 // tokens, sessions, activeMs, streak } — or null for an unknown handle, which
 // renders a neutral placeholder card (a README <img> still shows something).
-export function renderProfileCard(p) {
+export function renderCommunityProfileCard(p) {
   const has = !!p;
   const rawName = has ? (p.displayName || `@${p.handle}`) : 'claude-rpc';
   // displayNames are cleaned to ≤40 chars server-side, still wide at 27px —

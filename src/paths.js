@@ -86,6 +86,10 @@ export const LOG_PATH = join(STATE_DIR, 'daemon.log');
 // reboot or crash (Windows/macOS keep the tmp dir across reboots) — the
 // heartbeat can. See ensure-daemon.daemonAlive.
 export const DAEMON_INFO_PATH = join(STATE_DIR, 'daemon.json');
+// Consecutive daemon-spawn failures recorded by the SessionStart hook
+// (see ensure-daemon.recordSpawnFailure): the hook is short-lived, so the
+// counter must live on disk for doctor to surface it.
+export const SPAWN_FAILURES_PATH = join(STATE_DIR, 'daemon-spawn-failures.json');
 // Presence snooze marker (`claude-rpc pause`). Lives in the tmp state dir on
 // purpose — a reboot clearing a forgotten pause is the right failure mode.
 export const PAUSE_PATH = join(STATE_DIR, 'pause.json');

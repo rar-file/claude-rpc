@@ -6,7 +6,7 @@ import { updateState, resetState, pushUnique, shortFile } from './state.js';
 import { detectLastCommitSubject, detectGitBranch } from './git.js';
 import { EVENTS_LOG_PATH } from './paths.js';
 import { loadConfig } from './config.js';
-import { ensureDaemonRunning } from './ensure-daemon.js';
+import { ensureDaemonRunning, recordSpawnFailure, clearSpawnFailures, daemonAlive, previousSpawnFailed } from './ensure-daemon.js';
 // Ship classification lives in ships.js (shared with the scanner).
 import { classifyShip } from './ships.js';
 
@@ -106,8 +106,25 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
         // the test suite) for when editing config.json isn't practical.
         let autostart = process.env.CLAUDE_RPC_NO_AUTOSTART !== '1';
         try { if (autostart) autostart = loadConfig().autostart !== false; } catch { /* unreadable config — default on */ }
+        // A stale spawn marker + still no daemon means the PREVIOUS attempt
+        // never produced a live daemon (async death — the child spawned but
+        // died before claiming). Read before spawning: ensureDaemonRunning
+        // stamps a fresh marker first.
+        const prevFailed = previousSpawnFailed({ autostart });
         ensureDaemonRunning({ autostart });
-      } catch { /* presence is best-effort — never break the user's turn */ }
+        // Clear only once a daemon is actually up. A null return also means
+        // "spawn attempted but the child hasn't claimed yet" or "within the
+        // cooldown with the daemon still down" — clearing then would erase
+        // a real failure record. (ensureDaemonRunning throws on a spawn
+        // failure, so the catch below records those.)
+        if (daemonAlive()) clearSpawnFailures();
+        else if (prevFailed) recordSpawnFailure(new Error('daemon not running after previous spawn attempt'));
+      } catch (e) {
+        // Presence is best-effort — never break the user's turn — but record
+        // the failure persistently (this process is short-lived, so an
+        // in-memory counter would be useless) so doctor can surface it.
+        recordSpawnFailure(e);
+      }
       break;
     }
     case 'UserPromptSubmit': {

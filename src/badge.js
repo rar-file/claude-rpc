@@ -4,6 +4,7 @@
 import { dayKeyAt } from './scanner.js';
 import { fmtCost } from './pricing.js';
 import { fmtNum, fmtHours as fmtHoursLabel } from './fmt.js';
+import { escapeXml } from './svg.js';
 
 const COLORS = {
   hours:  { left: '#555', right: '#4c1' },     // green
@@ -28,7 +29,10 @@ function rangeToDays(range) {
   if (/^(week|1w|w|7d?)$/i.test(range)) return 7;
   if (/^(day|1d|d|24h|today)$/i.test(range)) return 1;
   const n = parseInt(range, 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  // Clamp to a year-and-change, like src/server/api.js rangeToDays (which
+  // returns Infinity for 'all' and clamps to 366): pickWindow loops once
+  // per day, so an unclamped `?range=99999999` would spin ~100M iterations.
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 366) : null;
 }
 
 function pickWindow(byDay, range) {
@@ -53,7 +57,9 @@ function rangeLabel(range) {
   if (/^(week|1w|w|7d?)$/i.test(range)) return 'week';
   if (/^(day|1d|d|24h|today)$/i.test(range)) return 'today';
   const n = parseInt(range, 10);
-  return Number.isFinite(n) && n > 0 ? `${n}d` : range;
+  // Clamp like rangeToDays above, so the label never claims more days than
+  // the window actually covers ('99999' → '366d', not '99999d').
+  return Number.isFinite(n) && n > 0 ? `${Math.min(n, 366)}d` : range;
 }
 
 export { rangeToDays, rangeLabel, pickWindow };
@@ -98,13 +104,6 @@ function valueFor(aggregate, metric, range) {
   }
 }
 
-function escapeXml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 // Approximate text width in pixels for Verdana 11px. Good enough for badges.
 // Widens slightly to compensate for variable-width glyphs.

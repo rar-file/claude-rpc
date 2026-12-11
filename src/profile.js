@@ -7,6 +7,7 @@
 
 import { fmtCost } from './pricing.js';
 import { fmtNum, fmtHours, localDateStamp } from './fmt.js';
+import { escapeXml } from './svg.js';
 
 const W = 520;
 const H = 240;
@@ -24,13 +25,6 @@ const PALETTE = {
   blurple:'#5865f2',
 };
 
-function escapeXml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function topLanguage(aggregate) {
   const langs = aggregate?.languages || {};

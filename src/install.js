@@ -6,7 +6,7 @@
 
 import {
   existsSync, mkdirSync, readFileSync, writeFileSync,
-  copyFileSync, chmodSync, renameSync, statSync,
+  copyFileSync, chmodSync, statSync,
   readdirSync, unlinkSync, openSync, readSync, closeSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -24,6 +24,7 @@ import { VERSION } from './version.js';
 import { c, SYM_OK, SYM_WARN, SYM_FAIL, SYM_INFO, hintLine } from './ui.js';
 import { inferLegacyVerifyIntent } from './verify.js';
 import { hookWord } from './shell-path.js';
+import { writeFileAtomic, renameSyncRetry } from './atomic-rename.js';
 
 const STARTUP_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const STARTUP_VALUE = 'ClaudeRPC';
@@ -142,8 +143,28 @@ function readJson(p, fb) {
 }
 
 function writeJson(p, d) {
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify(d, null, 2));
+  // Atomic (tmp + rename): the daemon's config watcher must never read a
+  // half-written settings file.
+  writeFileAtomic(p, JSON.stringify(d, null, 2));
+}
+
+// Read ~/.claude/settings.json strictly: a missing file is {} (fresh
+// install), but an existing file that does not parse must NEVER be treated
+// as {} — installHooks/uninstallHooks write the object back, which would
+// silently wipe the user's hooks, MCP servers and settings. Abort loudly
+// instead.
+function readSettingsFile() {
+  if (!existsSync(CLAUDE_SETTINGS)) return {};
+  let j;
+  try { j = JSON.parse(readFileSync(CLAUDE_SETTINGS, 'utf8')); }
+  catch (e) { throw new Error(`${CLAUDE_SETTINGS} is not valid JSON (${e.message}) — refusing to modify it; fix the JSON or move the file aside, then re-run setup`, { cause: e }); }
+  // Shape, not just syntax: `null`, `"x"`, `42` and `[]` all parse, but none
+  // is a settings object — writing one back would silently drop the user's
+  // hooks (null crashes on `.hooks`; the rest stringify away the additions).
+  if (typeof j !== 'object' || j === null || Array.isArray(j)) {
+    throw new Error(`${CLAUDE_SETTINGS} is not a JSON object — refusing to modify it; fix it or move the file aside, then re-run setup`);
+  }
+  return j;
 }
 
 function isOurHookCommand(cmd) {
@@ -170,14 +191,14 @@ let daemonScript = DAEMON_SCRIPT;
 
 // The command Claude Code runs for `event`. See shell-path.js for why Windows
 // paths are emitted bare / 8.3 instead of quoted (PowerShell hook shells).
-export function hookCommand(exePath, event, { script = hookScript, node = process.execPath } = {}) {
+export function hookCommand(exePath, event, { script = hookScript, node = process.execPath, platform = process.platform } = {}) {
   return IS_PACKAGED
-    ? `${hookWord(exePath)} hook ${event}`
-    : `${hookWord(node)} ${hookWord(script)} ${event}`;
+    ? `${hookWord(exePath, { platform })} hook ${event}`
+    : `${hookWord(node, { platform })} ${hookWord(script, { platform })} ${event}`;
 }
 
-export function installHooks(exePath, { silent = false, ccVersion = detectClaudeCodeVersion() } = {}) {
-  const settings = readJson(CLAUDE_SETTINGS, {});
+export function installHooks(exePath, { silent = false, ccVersion = detectClaudeCodeVersion(), platform = process.platform, node, script } = {}) {
+  const settings = readSettingsFile();
   const before = JSON.stringify(settings.hooks || {});
   settings.hooks = settings.hooks || {};
   // Two shapes:
@@ -189,7 +210,7 @@ export function installHooks(exePath, { silent = false, ccVersion = detectClaude
   // for both npm and dev installs; only the packaged exe is self-contained. This
   // survives `npm update` (HOOK_SCRIPT is stable) and an nvm version switch (nvm
   // keeps prior versions on disk); re-run setup only if that node is removed.
-  const cmdFor = (event) => hookCommand(exePath, event);
+  const cmdFor = (event) => hookCommand(exePath, event, { platform, node, script });
 
   const optional = supportedOptionalEvents(ccVersion);
   for (const event of Object.keys(OPTIONAL_EVENTS)) {
@@ -199,6 +220,17 @@ export function installHooks(exePath, { silent = false, ccVersion = detectClaude
   for (const event of events) {
     const bucket = settings.hooks[event] = settings.hooks[event] || [];
     const wanted = cmdFor(event);
+    // A quoted first word is PowerShell-broken (#48): a leading quoted
+    // string parses as an expression, not a command. It only arises on
+    // win32 when 8.3 short names are disabled and the launcher path has
+    // spaces. Wiring it anyway would report success and leave every hook
+    // dead — fail loudly instead, with the fix. (POSIX hooks are quoted by
+    // design, so this is win32-only.)
+    if (platform === 'win32' && wanted.startsWith('"')) {
+      const err = new Error('hook command would be quoted, which PowerShell rejects as an expression, not a command (#48): 8.3 short names are disabled on this volume and the launcher path contains spaces. Install Node / claude-rpc to a path without spaces (e.g. C:\\claude-rpc), then re-run setup.');
+      err.code = 'HOOK_QUOTED';
+      throw err;
+    }
     const shape = (h) => {
       const { async: _drop, ...rest } = h;
       return ASYNC_EVENTS.has(event)
@@ -226,7 +258,7 @@ export function installHooks(exePath, { silent = false, ccVersion = detectClaude
 }
 
 export function uninstallHooks() {
-  const settings = readJson(CLAUDE_SETTINGS, {});
+  const settings = readSettingsFile();
   if (!settings.hooks) return;
   for (const event of [...EVENTS, ...Object.keys(OPTIONAL_EVENTS)]) removeOurHooks(settings, event);
   writeJson(CLAUDE_SETTINGS, settings);
@@ -501,7 +533,7 @@ export function ensureCanonicalExe(currentExe) {
     // removes every `.old-<ts>` that's no longer locked, so a copy still held
     // by the running daemon goes on the next replacement.
     if (process.platform === 'win32' && existsSync(CANONICAL_EXE)) {
-      try { renameSync(CANONICAL_EXE, CANONICAL_EXE + '.old-' + Date.now()); }
+      try { renameSyncRetry(CANONICAL_EXE, CANONICAL_EXE + '.old-' + Date.now()); }
       catch { /* not running, no rename needed — copyFileSync below will just overwrite */ }
     }
     copyFileSync(currentExe, CANONICAL_EXE);
@@ -549,7 +581,7 @@ export function seedConfig() {
   if (seeded.community?.enabled && !seeded.community.instanceId) {
     seeded.community.instanceId = randomUUID();
   }
-  writeFileSync(CONFIG_PATH, JSON.stringify(seeded, null, 2));
+  writeFileAtomic(CONFIG_PATH, JSON.stringify(seeded, null, 2));
   dirtyStep(SYM_OK, 'config seeded', CONFIG_PATH);
   if (seeded.community?.enabled && seeded.community.instanceId) {
     step(SYM_INFO, 'community', `anonymous totals on by default · opt out: ${c.reset}${c.cyan}claude-rpc community off`);
@@ -729,7 +761,7 @@ export function migrateConfig({ silent = false } = {}) {
   if (framesAdded) added.push(`+${framesAdded} default rotation frame${framesAdded === 1 ? '' : 's'}`);
 
   if (added.length === 0) return false;
-  writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2));
+  writeFileAtomic(CONFIG_PATH, JSON.stringify(cfg, null, 2));
   if (!silent) dirtyStep(SYM_OK, 'config migrated', `added: ${added.join(', ')}`);
   return true;
 }

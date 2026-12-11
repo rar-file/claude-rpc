@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -80,3 +80,69 @@ test('installHooks: the wired command runs through sh, like Claude Code\'s hook 
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout.trim()).continue, true);
 });
+
+// B1: a quoted hook command (win32, 8.3 disabled, spaced launcher path) must
+// fail loudly instead of wiring a PowerShell-broken form (#48).
+function installWithOpts(home, optsJson) {
+  return spawnSync(process.execPath, ['--input-type=module', '-e',
+    `const { installHooks } = await import(${JSON.stringify(pathToFileURL(INSTALL).href)}); try { installHooks('x', { silent: true, ...${optsJson} }); } catch (e) { console.error('CODE:' + e.code + ' ' + e.message); process.exit(42); }`],
+  { env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
+}
+
+test('installHooks: quoted win32 hook command throws HOOK_QUOTED and writes nothing', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'rpc-quoted-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const r = installWithOpts(home, `{ platform: 'win32', node: 'C:/Program Files/nodejs/node.exe' }`);
+  assert.equal(r.status, 42, r.stderr);
+  assert.match(r.stderr, /CODE:HOOK_QUOTED/);
+  assert.equal(existsSync(join(home, '.claude', 'settings.json')), false, 'nothing wired');
+});
+
+test('installHooks: the same spaced path on POSIX wires normally (quoting is the norm there)', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'rpc-quoted-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const r = installWithOpts(home, `{ platform: 'linux', node: 'C:/Program Files/nodejs/node.exe' }`);
+  assert.equal(r.status, 0, r.stderr);
+  const hooks = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8')).hooks;
+  assert.ok(hooks.SessionStart, 'hooks wired');
+});
+
+// B2: a corrupt settings.json must be refused, never silently wiped.
+test('installHooks: corrupt settings.json is refused and left byte-identical', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'rpc-corrupt-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude', 'settings.json'), '{invalid json');
+  const r = installWithOpts(home, `{}`);
+  assert.equal(r.status, 42, r.stderr);
+  assert.match(r.stderr, /not valid JSON/);
+  assert.equal(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'), '{invalid json');
+});
+
+test('uninstallHooks: corrupt settings.json is refused and left byte-identical', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'rpc-corrupt-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude', 'settings.json'), '{invalid json');
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `const { uninstallHooks } = await import(${JSON.stringify(pathToFileURL(INSTALL).href)}); try { uninstallHooks(); } catch (e) { console.error('CODE:' + e.code + ' ' + e.message); process.exit(42); }`],
+  { env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
+  assert.equal(r.status, 42, r.stderr);
+  assert.match(r.stderr, /not valid JSON/);
+  assert.equal(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'), '{invalid json');
+});
+
+// B2 shape guard: valid JSON that is not an object (`null`, `"x"`, `42`,
+// `[]`) parses fine but is not settings — refuse it too, never write back.
+for (const body of ['null', '"x"', '42', '[]']) {
+  test(`installHooks: non-object settings.json (${body}) is refused and left byte-identical`, (t) => {
+    const home = mkdtempSync(join(tmpdir(), 'rpc-shape-'));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, '.claude'));
+    writeFileSync(join(home, '.claude', 'settings.json'), body);
+    const r = installWithOpts(home, `{}`);
+    assert.equal(r.status, 42, r.stderr);
+    assert.match(r.stderr, /not a JSON object/);
+    assert.equal(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'), body);
+  });
+}

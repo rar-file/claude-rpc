@@ -4,6 +4,22 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+- **Claude Code detection finds npm/pnpm shims again, and stops mistaking the Desktop app for Code.** A `claude` binary hosted by node/bun/deno as argv[1] (including after space-separated flags like `--inspect` or `--max-old-space-size 4096`, and after `bun run` / `deno run`) is detected again; markers are only read from argv[0]/argv[1]; the Linux Desktop exclusion is restored (including a "Claude Desktop" directory with a space); directories merely containing "desktop" (desktop-tools, my-desktop) no longer veto a real Code binary; an empty command line no longer matches; and Unix detection is scoped to the current user. A `-e`/`--eval` argument is terminal — nothing after it is the binary.
+- **A quoted hook on Windows now fails loudly instead of wiring a broken one.** When 8.3 short names are disabled and the install path contains spaces or non-ASCII, setup refuses to wire the PowerShell-broken quoted hook and tells you to install to a space-free path, instead of reporting success. Doctor reports the same case.
+- **Corrupt settings are refused, never silently wiped.** Hook install/uninstall abort when `~/.claude/settings.json` exists but doesn't parse — or parses to something that isn't an object (`null`, `"x"`, `42`, `[]`) — instead of writing back an empty object and destroying your hooks, MCP servers and settings. The CLI does the same for `config.json`. All of these writes are now atomic.
+- **A recycled pid can no longer be mistaken for the daemon.** Stop/replace require the heartbeat to name that pid (with a 2s grace for a daemon that claimed its pid file a moment ago and hasn't written its first heartbeat yet), so an unrelated process that reused the pid is never killed. The daemon's spawn-failure counter now actually records failures: a failed spawn throws (including a child with no pid, which is how Node reports a missing executable), a previous attempt that never produced a live daemon is recorded, and the counter is cleared only once a daemon is actually up. Doctor surfaces it after 3 consecutive failures.
+- **Packaged auto-update swaps the running exe with retried renames**, so a transient lock no longer leaves the canonical exe missing.
+- **Keepalive presence re-asserts are no longer dropped as duplicates**, and Discord IPC discovery retries the raw runtime directory before falling back to `/tmp`, so snap/flatpak sockets aren't lost when the runtime dir can't be resolved.
+
+**Changed**
+- **Caller claims can no longer override a token's kind or expiry.** `mintToken` spreads claims first, so a state token can never be replayed as a session and its lifetime can't be extended.
+- **The adoption snapshot label is honest now.** "Active with first marker", not "since tracking began" — markers expire after 30 days of silence, so the count is installs still active with a first-seen marker, not a cumulative total.
+- **The `/report` duplicate comment is corrected.** The worker's 60s rate window does not bound duplicates from a 30-minute flush — a crash-resend lands in a fresh window and counts in full. Exposure is one duplicate per crash; accepted for vanity totals.
+- **GitHub usernames accept `@user` and profile URLs.** The worker normalizes them the same way the local code does, and resolve/link use the normalized login for the KV key and the stored profile.
+- **One shared `escapeXml`, one canonical `fmtNum`/`fmtHours`.** The seven copies of the XML escaper are now a single import-free module (null renders as empty, never the literal "null"); the formatters come from `src/fmt.js` (the heatmap keeps its pinned import-free copies, now with the negative sign fixed: `fmtNum(-1500)` → `"-1.5k"`). `rangeToDays` clamps to 366 days and `rangeLabel` matches, so a badge never claims 99,999 days. The worker profile card is now `renderCommunityProfileCard` and the CLI's ASCII heatmap is `renderAsciiHeatmap`, so the names stop colliding.
+- **The release workflow can't ship npm without a release again.** npm now publishes only after the GitHub Release succeeds (with its asset assertions), the macOS build gets a 30-minute timeout for a hung running build, and the release job fails loudly if `latest.yml`, an `.exe`, or the `claude-rpc.exe` checksum entry is missing (macOS files warn only).
+
 ## [1.11.3] - 2026-12-10
 
 **Changed**

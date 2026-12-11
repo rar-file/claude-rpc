@@ -5,6 +5,7 @@
 
 import { VERSION } from './version.js';
 import { localDateStamp } from './fmt.js';
+import { escapeXml } from './svg.js';
 
 const W = 520;
 const H = 230;
@@ -20,9 +21,6 @@ const PALETTE = {
   blurple:'#5865f2',
 };
 
-function escapeXml(s) {
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 function statCell(x, y, label, value, accent = PALETTE.ink) {
   return `

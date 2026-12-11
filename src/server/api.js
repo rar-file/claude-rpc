@@ -18,6 +18,8 @@ export function rangeToDays(range) {
   // Clamp to a year-and-change. windowedAggregate loops once per day, so an
   // unclamped `?range=99999999` would spin ~100M iterations and wedge the
   // single-threaded serve process — reachable from any localhost page.
+  // src/badge.js rangeToDays clamps the same way (it returns null for 'all'
+  // instead of Infinity, for pickWindow's unbounded branch).
   return Number.isFinite(n) && n > 0 ? Math.min(n, 366) : 90;
 }
 
