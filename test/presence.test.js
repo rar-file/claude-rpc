@@ -430,6 +430,7 @@ test('activityErrorKind: coarse, non-identifying classes', async () => {
   const { activityErrorKind } = await import('../src/presence.js');
   assert.equal(activityErrorKind({ code: 'ETIMEDOUT' }), 'timeout');
   assert.equal(activityErrorKind({ code: 4000 }), 'discord:4000');
+  assert.equal(activityErrorKind({ code: 1000 }, { bareCard: true }), 'discord:1000:bare');
   assert.equal(activityErrorKind({ code: 'EPIPE' }), 'epipe');
   assert.equal(activityErrorKind(new Error('/home/me/secret')), 'other');
 });

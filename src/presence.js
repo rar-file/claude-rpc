@@ -280,10 +280,12 @@ export function activityErrorField(e) {
 }
 
 // Short, non-identifying class of a SET_ACTIVITY failure, for the health report.
-export function activityErrorKind(e) {
+// `bareCard`: Discord refused even the plain fallback card, so no optional field
+// (image, button, party) is to blame.
+export function activityErrorKind(e, { bareCard = false } = {}) {
   const code = e && e.code;
   if (code === 'ETIMEDOUT') return 'timeout';
-  if (typeof code === 'number' && Number.isInteger(code)) return `discord:${code}`;
+  if (typeof code === 'number' && Number.isInteger(code)) return `discord:${code}${bareCard ? ':bare' : ''}`;
   if (typeof code === 'string' && /^E[A-Z_]{2,20}$/.test(code)) return code.toLowerCase();
   return 'other';
 }
