@@ -92,7 +92,9 @@ function installWithOpts(home, optsJson) {
 test('installHooks: quoted win32 hook command throws HOOK_QUOTED and writes nothing', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'rpc-quoted-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const r = installWithOpts(home, `{ platform: 'win32', node: 'C:/Program Files/nodejs/node.exe' }`);
+  // A path that doesn't exist has no 8.3 short name, even on a real Windows
+  // box (where C:/Program Files shortens fine and wires unquoted).
+  const r = installWithOpts(home, `{ platform: 'win32', node: 'C:/No Such Dir/node.exe' }`);
   assert.equal(r.status, 42, r.stderr);
   assert.match(r.stderr, /CODE:HOOK_QUOTED/);
   assert.equal(existsSync(join(home, '.claude', 'settings.json')), false, 'nothing wired');

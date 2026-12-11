@@ -239,7 +239,7 @@ test('classifyClientId: unset / placeholder / malformed / ok', () => {
 
 test('classifyHookCommand: legacy / dead / stale / ok against each install mode', () => {
   const npm = {
-    packaged: false, npm: true,
+    packaged: false, npm: true, platform: 'linux', // POSIX fixtures; win32 judges quotes differently
     hookScript: '/g/node_modules/claude-rpc/src/hook.js',
     exists: (p) => p !== '/gone/node',
   };
@@ -261,7 +261,7 @@ test('classifyHookCommand: legacy / dead / stale / ok against each install mode'
   assert.equal(classifyHookCommand('"C:/rpc/claude-rpc.exe" hook Stop', pkg), 'ok');
   assert.equal(classifyHookCommand('"C:/other/claude-rpc.exe" hook Stop', pkg), 'stale');
   // Dev mode: no install-path check, but PATH-dependence is still broken.
-  const dev = { packaged: false, npm: false, exists: () => true };
+  const dev = { packaged: false, npm: false, exists: () => true, platform: 'linux' };
   assert.equal(classifyHookCommand('"/usr/bin/node" "/repo/src/hook.js" Stop', dev), 'ok');
   assert.equal(classifyHookCommand('claude-rpc hook Stop', dev), 'legacy');
   assert.equal(classifyHookCommand('', dev), 'ok', 'empty command is not ours to judge');
