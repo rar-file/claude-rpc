@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+2.0 keeps 1.x's config, hooks, data and commands: nothing to migrate. Installs on 1.11 or newer update themselves; older ones need `npm i -g claude-rpc@latest` (or a fresh download) once.
+
 **Fixed**
 - **An unresponsive Discord is handled properly.** Only one presence write waits for a reply at a time, the reconnect backoff resets only once Discord actually answers a write (it used to reset on connect, so a Discord that never answered was reconnected to every few seconds), and cleaning up our own connection is no longer counted as extra errors that hid the real cause. A login Discord closes early is no longer also counted as a dropped connection.
 - **Claude Code detection finds npm/pnpm shims again, and stops mistaking the Desktop app for Code.** A `claude` binary hosted by node/bun/deno as argv[1] (including after space-separated flags like `--inspect` or `--max-old-space-size 4096`, and after `bun run` / `deno run`) is detected again; markers are only read from argv[0]/argv[1]; the Linux Desktop exclusion is restored (including a "Claude Desktop" directory with a space); directories merely containing "desktop" (desktop-tools, my-desktop) no longer veto a real Code binary; an empty command line no longer matches; and Unix detection is scoped to the current user. A `-e`/`--eval` argument is terminal — nothing after it is the binary.
@@ -19,7 +21,7 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 - **The `/report` duplicate comment is corrected.** The worker's 60s rate window does not bound duplicates from a 30-minute flush — a crash-resend lands in a fresh window and counts in full. Exposure is one duplicate per crash; accepted for vanity totals.
 - **GitHub usernames accept `@user` and profile URLs.** The worker normalizes them the same way the local code does, and resolve/link use the normalized login for the KV key and the stored profile.
 - **One shared `escapeXml`, one canonical `fmtNum`/`fmtHours`.** The seven copies of the XML escaper are now a single import-free module (null renders as empty, never the literal "null"); the formatters come from `src/fmt.js` (the heatmap keeps its pinned import-free copies, now with the negative sign fixed: `fmtNum(-1500)` → `"-1.5k"`). `rangeToDays` clamps to 366 days and `rangeLabel` matches, so a badge never claims 99,999 days. The worker profile card is now `renderCommunityProfileCard` and the CLI's ASCII heatmap is `renderAsciiHeatmap`, so the names stop colliding.
-- **The release workflow can't ship npm without a release again.** npm now publishes only after the GitHub Release succeeds (with its asset assertions), the macOS build gets a 30-minute timeout for a hung running build, and the release job fails loudly if `latest.yml`, an `.exe`, or the `claude-rpc.exe` checksum entry is missing (macOS files warn only).
+- **npm publishes only after the Windows build succeeds**, and a macOS runner that never turns up no longer blocks the GitHub release. 1.11.2 and 1.11.3 reached npm without downloads for the desktop app, which left those installs unable to update.
 
 ## [1.11.3] - 2026-12-10
 

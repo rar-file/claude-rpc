@@ -275,10 +275,11 @@ jobs:
 
   publish-npm:
     name: Publish to npm
-    # Gated on tests only: a stalled macOS runner (v1.6.0, v1.7.0) must not
-    # hold the npm release hostage. The GitHub Release now gates only on the
-    # Windows build — macOS is optional.
-    needs: test
+    # Gated on tests and the Windows build: if that fails there is no GitHub
+    # Release, and publishing anyway points every packaged install at a version
+    # it can't download. Not gated on macOS: a stalled runner (v1.6.0, v1.7.0)
+    # must not hold the npm release hostage.
+    needs: [test, build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
