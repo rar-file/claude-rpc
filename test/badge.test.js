@@ -50,6 +50,17 @@ test('rangeToDays handles numeric forms', () => {
   assert.equal(rangeToDays('365'), 365);
 });
 
+test('rangeToDays clamps absurd numerics to a year-and-change (Q3)', () => {
+  assert.equal(rangeToDays('99999'), 366);
+  assert.equal(rangeToDays('99999999'), 366);
+});
+
+test('rangeLabel clamps with rangeToDays so the label never over-claims', () => {
+  assert.equal(rangeLabel('99999'), '366d');
+  assert.equal(rangeLabel('45'), '45d');
+  assert.equal(rangeLabel('30'), 'month');
+});
+
 test('rangeToDays: garbage → null', () => {
   assert.equal(rangeToDays('garbage'), null);
   assert.equal(rangeToDays(''), null);

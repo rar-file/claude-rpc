@@ -33,21 +33,27 @@ const RAMPS = {
 const MONO = 'JetBrains Mono, ui-monospace, monospace';
 const DISPLAY = 'Space Grotesk, Inter, system-ui, sans-serif';
 
+// Local copies of escapeXml (src/svg.js) and fmtNum (src/fmt.js) — this file
+// must stay import-free (test/heatmap.test.js pins it: the worker bundles
+// this file directly). Keep them in sync with the canonicals; the fmtNum
+// copy keeps the negative sign like the canonical (fmtNum(-1500) → "-1.5k").
 function escapeXml(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// Same rules as src/fmt.js fmtNum / fmtHours (inlined — this module is pure).
-function fmtNum(n) {
+// Exported for tests: the local copy must keep the negative sign like the
+// canonical src/fmt.js fmtNum (an earlier copy dropped it: -1500 → "1.5k").
+export function fmtNum(n) {
   if (!n) return '0';
+  const neg = n < 0 ? '-' : '';
   const v = Math.abs(n);
-  if (v < 1000) return String(Math.round(v));
+  if (v < 1000) return neg + Math.round(v);
   for (const [suf, div, prec] of [['k', 1e3, 1], ['M', 1e6, 2], ['B', 1e9, 2], ['T', 1e12, 2]]) {
     const s = (v / div).toFixed(prec);
-    if (Number(s) < 1000) return s + suf;
+    if (Number(s) < 1000) return neg + s + suf;
   }
-  return (v / 1e12).toFixed(2) + 'T';
+  return neg + (v / 1e12).toFixed(2) + 'T';
 }
 function fmtMinutes(min) {
   if (!min) return '0m';

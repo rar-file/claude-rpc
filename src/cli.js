@@ -62,7 +62,15 @@ function readJson(path, fallback) {
 // also creates the config dir, which doesn't exist until `setup` runs — a
 // config-mutating command run before setup (`profile set`, `community on`,
 // `link`, …) used to throw an uncaught ENOENT.
+//
+// Refuses to overwrite a present-but-unparsable config: readJson above
+// returns {} for it, and writing that back would silently wipe the user's
+// settings. Missing file → write proceeds (fresh install).
 function writeUserConfig(userCfg) {
+  if (existsSync(CONFIG_PATH)) {
+    try { JSON.parse(readFileSync(CONFIG_PATH, 'utf8')); }
+    catch { throw new Error(`config.json is not valid JSON — refusing to overwrite it; fix the JSON or delete ${CONFIG_PATH} first`); }
+  }
   writeFileAtomic(CONFIG_PATH, JSON.stringify(userCfg, null, 2) + '\n');
 }
 
@@ -254,7 +262,7 @@ function renderBars(rows, opts = {}) {
 }
 
 // GitHub-style heatmap of last N days. Cells colored by activeMs intensity.
-function renderHeatmap(byDay, days = 91) {
+function renderAsciiHeatmap(byDay, days = 91) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   // Walk back N-1 days and snap to the previous Sunday so columns align.
@@ -501,7 +509,7 @@ async function showStatus() {
 
     // 13-week heatmap of activity (rounded up to the nearest Sunday).
     if (aggregate.byDay && Object.keys(aggregate.byDay).length) {
-      box('activity · last 13 weeks', renderHeatmap(aggregate.byDay, 91), 56);
+      box('activity · last 13 weeks', renderAsciiHeatmap(aggregate.byDay, 91), 56);
       console.log('');
     }
 

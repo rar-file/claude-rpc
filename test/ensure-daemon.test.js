@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -130,7 +130,7 @@ test('claimSingleInstance: our OWN recycled pid in the file is reclaimed, not mi
 // ── stop intent, heartbeat liveness, stale-daemon replacement (1.9.0) ────
 const {
   pidIsDaemon, shouldReplaceDaemon, isNewerVersion, markStopped, clearStopped, isStopped,
-  stopDaemonAndWait, readDaemonInfo, writeDaemonInfo,
+  stopDaemonAndWait, readDaemonInfo, writeDaemonInfo, daemonAlive, previousSpawnFailed,
 } = await import('../src/ensure-daemon.js');
 
 test('shouldSpawnDaemon: a `stop` sticks — the hook never respawns a stopped daemon', () => {
@@ -154,11 +154,48 @@ test('pidIsDaemon: a live pid with a stale heartbeat is a recycled pid, not our 
   const now = 10_000_000;
   assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 42, beatAt: now - 10_000 } }), true);
   assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 42, beatAt: now - 6 * 60_000 } }), false);
-  // No heartbeat for THIS pid (pre-1.9 daemon, or the file names another pid): bare probe.
+  // No heartbeat file (pre-1.9 daemon): bare probe.
   assert.equal(pidIsDaemon(42, { alive, now, info: null }), true);
-  assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 7, beatAt: 0 } }), true);
+  // Heartbeat names a different pid: not our daemon, even if the pid is alive.
+  assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 7, beatAt: 0 } }), false);
+  assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 7, beatAt: now } }), false);
+  // …unless the pid file was claimed moments ago: a daemon claims the pid
+  // file and writes its first heartbeat a few lines later, so a prober
+  // landing between the two must not read it as "not a daemon".
+  assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 7, beatAt: now }, pidFileMtimeMs: now - 100 }), true);
+  assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 7, beatAt: now }, pidFileMtimeMs: now - 60_000 }), false);
+  assert.equal(pidIsDaemon(42, { alive, now, info: { pid: 7, beatAt: now }, pidFileMtimeMs: now + 60_000 }), false, 'future-dated pid file never qualifies for grace');
   assert.equal(pidIsDaemon(42, { alive: () => false, now, info: null }), false);
   assert.equal(pidIsDaemon(0, { alive, now }), false);
+});
+
+// ── spawn-failure counter (B6: hook self-heal spawn failure must not be silent) ──
+const { readSpawnFailures, recordSpawnFailure, clearSpawnFailures } = await import('../src/ensure-daemon.js');
+
+test('spawn failures: record increments, read returns it, clear resets', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crpc-spawnfail-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const p = join(dir, 'daemon-spawn-failures.json');
+  assert.equal(readSpawnFailures(p), null);
+  recordSpawnFailure(new Error('spawn ENOENT'), p);
+  recordSpawnFailure(new Error('spawn EACCES'), p);
+  const rec = readSpawnFailures(p);
+  assert.equal(rec.count, 2);
+  assert.equal(rec.lastError, 'spawn EACCES');
+  assert.ok(Number.isFinite(rec.lastAt));
+  clearSpawnFailures(p);
+  assert.equal(readSpawnFailures(p), null);
+  clearSpawnFailures(p); // idempotent
+});
+
+test('spawn failures: corrupt file reads as null, never throws', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crpc-spawnfail-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const p = join(dir, 'daemon-spawn-failures.json');
+  writeFileSync(p, 'not json{');
+  assert.equal(readSpawnFailures(p), null);
+  const rec = recordSpawnFailure(new Error('x'), p);
+  assert.equal(rec.count, 1, 'corrupt previous counter restarts at 1');
 });
 
 test('shouldReplaceDaemon: replace an older or version-less daemon, never a same/newer one', () => {
@@ -213,4 +250,75 @@ test('stopDaemonAndWait: nothing running → true, and a stale pid file is clean
   writeFileSync(pidPath, '2000000000');
   assert.equal(await stopDaemonAndWait({ pidPath, infoPath: join(dir, 'none.json') }), true);
   assert.throws(() => readFileSync(pidPath), /ENOENT/);
+});
+
+// ── daemonAlive grace wiring + previousSpawnFailed + spawn throw ──────────
+test('daemonAlive: grace path via the real statSync wiring', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crpc-alive-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const pidPath = join(dir, 'daemon.pid');
+  const infoPath = join(dir, 'daemon.json');
+  // Pid file fresh (just claimed) + heartbeat naming another pid: the
+  // daemon is mid-startup, so it still counts as alive…
+  writeFileSync(pidPath, String(process.pid));
+  writeFileSync(infoPath, JSON.stringify({ pid: 7, beatAt: Date.now() }));
+  assert.equal(daemonAlive(pidPath, infoPath), process.pid);
+  // …but not once the pid file is old (past the grace window).
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(pidPath, old, old);
+  assert.equal(daemonAlive(pidPath, infoPath), 0);
+});
+
+test('previousSpawnFailed: stale marker + daemon down → true; everything else → false', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crpc-prevfail-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, 'daemon-spawn.ts');
+  const pidPath = join(dir, 'daemon.pid');
+  const infoPath = join(dir, 'daemon.json');
+  const stoppedPath = join(dir, 'stopped');
+  const base = { markerPath: marker, pidPath, infoPath, stoppedPath, now: 1_000_000, cooldownMs: 15_000 };
+  assert.equal(previousSpawnFailed(base), false, 'no marker → no previous attempt');
+  writeFileSync(marker, '1');
+  const old = new Date(1_000_000 - 60_000);
+  utimesSync(marker, old, old);
+  assert.equal(previousSpawnFailed(base), true, 'stale marker + daemon down → previous attempt failed');
+  const fresh = new Date(1_000_000 - 1_000);
+  utimesSync(marker, fresh, fresh);
+  assert.equal(previousSpawnFailed(base), false, 'fresh marker — the child may still be starting');
+  utimesSync(marker, old, old);
+  writeFileSync(stoppedPath, '1');
+  assert.equal(previousSpawnFailed(base), false, 'stopped daemon is not a spawn failure');
+  rmSync(stoppedPath);
+  assert.equal(previousSpawnFailed({ ...base, autostart: false }), false, 'autostart off → never a failure');
+  writeFileSync(pidPath, String(process.pid));
+  writeFileSync(infoPath, JSON.stringify({ pid: process.pid, beatAt: Date.now() }));
+  assert.equal(previousSpawnFailed(base), false, 'daemon alive → not a failure');
+});
+
+// ensureDaemonRunning's throw needs a failing spawn, which the real
+// spawnDaemonDetached can't produce in-process — so run it in a child with
+// sandboxed TMPDIR/HOME and a stubbed `spawn` (the injectable seam).
+test('ensureDaemonRunning: throws on a null child AND on a child with no pid', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crpc-spawnthrow-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const url = pathToFileURL(join(REPO, 'src', 'ensure-daemon.js')).href;
+  const script = `
+    const { ensureDaemonRunning } = await import(${JSON.stringify(url)});
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let threwNull = false, threwNoPid = false, okPid = false;
+    try { ensureDaemonRunning({ cooldownMs: 0, spawn: () => null }); } catch (e) { threwNull = /failed to spawn/.test(e.message); }
+    // Sleep between calls: the spawn marker's mtime is a float while
+    // Date.now() is an integer, so back-to-back calls in the same
+    // millisecond can read the marker as "in the future" and trip the
+    // cooldown (now - mtime < 0 < cooldownMs is impossible to satisfy).
+    await sleep(5);
+    try { ensureDaemonRunning({ cooldownMs: 0, spawn: () => ({}) }); } catch (e) { threwNoPid = /failed to spawn/.test(e.message); }
+    await sleep(5);
+    const child = ensureDaemonRunning({ cooldownMs: 0, spawn: () => ({ pid: 12345 }) });
+    okPid = !!child && child.pid === 12345;
+    if (!threwNull || !threwNoPid || !okPid) { console.error(JSON.stringify({ threwNull, threwNoPid, okPid })); process.exit(1); }
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script],
+    { env: { ...process.env, TMPDIR: dir, HOME: dir, USERPROFILE: dir }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
 });

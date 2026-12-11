@@ -2,15 +2,11 @@
 // from the main repo so the community badges share visual language with
 // users' personal `claude-rpc badge` output. Kept as a copy because
 // src/badge.js imports scanner.js (node:fs, node:os, paths.js), which would
-// drag Node-only modules into the Worker bundle.
-
-function escapeXml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+// drag Node-only modules into the Worker bundle. The formatters and the XML
+// escaper are NOT copies: fmt.js and svg.js are import-free, so wrangler
+// bundles them straight in (the way index.js imports ../../src/heatmap.js).
+import { escapeXml } from '../../src/svg.js';
+export { fmtNum, fmtHours } from '../../src/fmt.js';
 
 // Verdana 11px approximation — matches what shields.io uses.
 function textWidth(s) {
@@ -21,32 +17,6 @@ function textWidth(s) {
     else w += 6.5;
   }
   return Math.ceil(w);
-}
-
-// Byte-for-byte mirror of src/fmt.js fmtNum. A duplicate, not a constraint:
-// src/fmt.js is import-free, so wrangler could bundle it straight in the way
-// index.js already imports ../../src/heatmap.js. Until that's consolidated,
-// keep the two in sync (test/format.test.js pins fmtNum's tier behavior).
-export function fmtNum(n) {
-  if (!n) return '0';
-  const neg = n < 0 ? '-' : '';
-  const v = Math.abs(n);
-  if (v < 1000) return neg + Math.round(v);
-  for (const [suf, div, prec] of [['k', 1e3, 1], ['M', 1e6, 2], ['B', 1e9, 2], ['T', 1e12, 2]]) {
-    const s = (v / div).toFixed(prec);
-    if (Number(s) < 1000) return neg + s + suf;
-  }
-  return neg + (v / 1e12).toFixed(2) + 'T';
-}
-
-// Byte-for-byte mirror of src/fmt.js fmtHours — same sync rule as fmtNum.
-// Duration from ms: <60m → "42m", <10h → "2.5h", else "12h".
-export function fmtHours(ms) {
-  if (!ms || ms < 0) return '0h';
-  const mins = Math.round(ms / 60_000);
-  if (mins < 60) return `${mins}m`;
-  const hours = mins / 60;
-  return hours < 10 ? `${hours.toFixed(1)}h` : `${Math.round(hours)}h`;
 }
 
 export function renderBadge({ label, value, color }) {

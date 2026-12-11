@@ -161,7 +161,7 @@ let bridgeClient = false;
 // bug, which stuck the card on a stale frame).
 let lastSentHash = '';
 let lastSentAt = 0;       // ms of the last write ATTEMPT (success or fail → back off either way)
-let pendingSend = null;   // { kind, activity, hash, logMsg } coalesced during the gap; latest wins
+let pendingSend = null;   // { kind, activity, hash, logMsg, keepalive } coalesced during the gap; latest wins
 let flushTimer = null;
 // Timestamps (ms) of recent write ATTEMPTS (set + clear both hit Discord), for
 // the sliding-window rate cap below. The per-write gap alone leaves the daemon
@@ -571,7 +571,9 @@ function transmit(kind, activity, logMsg) {
   if (reassert) logMsg = `${logMsg} · keepalive re-assert`;
   if (d.action === 'send') { doSend({ kind, activity, hash, logMsg }); return; }
   // defer — remember the LATEST payload and flush it once when the gap expires.
-  pendingSend = { kind, activity, hash, logMsg };
+  // A deferred keepalive re-assert carries the same hash by design; flag it
+  // so flushPendingSend doesn't drop it as a duplicate (C4).
+  pendingSend = { kind, activity, hash, logMsg, keepalive: reassert };
   if (!flushTimer) {
     flushTimer = setTimeout(flushPendingSend, d.waitMs);
     if (flushTimer.unref) flushTimer.unref();
@@ -583,7 +585,9 @@ function flushPendingSend() {
   const p = pendingSend;
   pendingSend = null;
   if (!p || !connected || !client?.user) return;
-  if (p.hash === lastSentHash) return; // state reverted to what's already shown
+  // Same frame = state reverted to what's already shown — UNLESS this is a
+  // keepalive re-assert, whose whole point is re-sending the same frame.
+  if (p.hash === lastSentHash && !p.keepalive) return;
   if (p.kind !== 'clear' && wasRejected(p.hash)) return; // refused while queued; next push falls back
   doSend(p);
 }

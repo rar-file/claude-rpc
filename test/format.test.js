@@ -591,6 +591,10 @@ test('fmtNum scales by suffix', () => {
   // Community totals passed 1e12: "5.26T", not "5261.86B".
   assert.equal(fmtNum(5_261_861_234_567), '5.26T');
   assert.equal(fmtNum(999_999_999_999), '1.00T');
+  // Negatives keep their sign (canonical fmt.js behaviour; the heatmap
+  // local copy is pinned separately in test/heatmap.test.js).
+  assert.equal(fmtNum(-1500), '-1.5k');
+  assert.equal(fmtNum(-999), '-999');
 });
 
 test('fmtDuration uses hours/minutes/seconds', () => {

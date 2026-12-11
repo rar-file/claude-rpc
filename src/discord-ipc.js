@@ -37,9 +37,17 @@ const CONNECT_TIMEOUT_MS = 10_000; // matches @xhayper's connect() timeout
 const SOCKET_CONNECT_TIMEOUT_MS = 1500;
 
 // Same resolution order @xhayper used: XDG_RUNTIME_DIR → TMPDIR → TMP → TEMP → /tmp.
-function getTempDir() {
+// If realpathSync fails (e.g. the runtime dir was recreated, or a component
+// is a dangling symlink), retry with the RAW env value before giving up: the
+// raw path may still be usable, and falling back to /tmp would lose the
+// snap/flatpak sockets that live under the real runtime dir (C5). But when
+// the raw path doesn't exist at all, fall back to /tmp — the old behaviour —
+// so a stale XDG_RUNTIME_DIR still finds sockets under /tmp.
+export function getTempDir() {
   const { XDG_RUNTIME_DIR, TMPDIR, TMP, TEMP } = process.env;
-  return fs.realpathSync(XDG_RUNTIME_DIR ?? TMPDIR ?? TMP ?? TEMP ?? `${path.sep}tmp`);
+  const raw = XDG_RUNTIME_DIR ?? TMPDIR ?? TMP ?? TEMP ?? `${path.sep}tmp`;
+  try { return fs.realpathSync(raw); }
+  catch { return fs.existsSync(raw) ? raw : `${path.sep}tmp`; }
 }
 
 // Candidate IPC socket paths, mirroring @xhayper's defaultPathList.

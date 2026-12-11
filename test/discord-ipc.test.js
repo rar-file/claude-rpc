@@ -19,6 +19,7 @@ const {
   createFrameDecoder,
   formatActivity,
   candidatePaths,
+  getTempDir,
   Client,
   OP_HANDSHAKE,
   OP_FRAME,
@@ -133,6 +134,38 @@ test('candidatePaths returns the 10 named pipes on win32', () => {
   assert.equal(paths.length, 10);
   assert.equal(paths[0], '\\\\?\\pipe\\discord-ipc-0');
   assert.equal(paths[9], '\\\\?\\pipe\\discord-ipc-9');
+});
+
+// ── getTempDir (C5: unresolvable runtime dir retries with the raw value) ──
+test('getTempDir resolves XDG_RUNTIME_DIR, and falls back to /tmp when it does not exist', (t) => {
+  const prev = process.env.XDG_RUNTIME_DIR;
+  t.after(() => { if (prev === undefined) delete process.env.XDG_RUNTIME_DIR; else process.env.XDG_RUNTIME_DIR = prev; });
+  process.env.XDG_RUNTIME_DIR = '/tmp';
+  assert.equal(getTempDir(), fs.realpathSync('/tmp'));
+  // Non-existent runtime dir: realpathSync throws and the raw path is
+  // unusable, so fall back to /tmp (the old behaviour) rather than a dead dir.
+  process.env.XDG_RUNTIME_DIR = '/tmp/definitely-not-a-real-runtime-dir';
+  assert.equal(getTempDir(), '/tmp');
+});
+
+test('candidatePaths still finds /tmp sockets when XDG_RUNTIME_DIR is stale', (t) => {
+  // Never touch a pre-existing /tmp/discord-ipc-0: on a dev laptop that is
+  // Discord's live socket, and unlinking it would cut new IPC connections
+  // until Discord restarts. Skip instead; CI has no Discord running.
+  if (fs.existsSync('/tmp/discord-ipc-0')) {
+    t.skip('a live /tmp/discord-ipc-0 already exists — refusing to touch it');
+    return;
+  }
+  const prev = process.env.XDG_RUNTIME_DIR;
+  let created = false;
+  t.after(() => {
+    if (prev === undefined) delete process.env.XDG_RUNTIME_DIR; else process.env.XDG_RUNTIME_DIR = prev;
+    if (created) { try { fs.unlinkSync('/tmp/discord-ipc-0'); } catch {} }
+  });
+  process.env.XDG_RUNTIME_DIR = '/tmp/definitely-not-a-real-runtime-dir';
+  fs.writeFileSync('/tmp/discord-ipc-0', '');
+  created = true;
+  assert.ok(candidatePaths('linux').includes('/tmp/discord-ipc-0'));
 });
 
 // ── Full client round-trip against a fake Discord ────────────────────────

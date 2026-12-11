@@ -76,6 +76,16 @@ test('mint/verify round-trips and is kind-locked + expiry-checked', async () => 
   assert.equal(await verifyToken(expired, 'sess', SECRET), null, 'expired');
 });
 
+test('mintToken: caller claims cannot override kind or expiry (D1)', async () => {
+  // A 'state' token carrying k:'sess' must still verify only as 'state'.
+  const t = await mintToken('state', { k: 'sess', ret: '/x' }, SECRET, 60_000);
+  assert.equal(await verifyToken(t, 'sess', SECRET), null, 'claims.k must not promote the kind');
+  assert.notEqual(await verifyToken(t, 'state', SECRET), null);
+  // An expired token carrying a far-future claims.exp must stay expired.
+  const dead = await mintToken('sess', { exp: Date.now() + 3_600_000 }, SECRET, -1);
+  assert.equal(await verifyToken(dead, 'sess', SECRET), null, 'claims.exp must not extend the lifetime');
+});
+
 // ── OAuth handlers ───────────────────────────────────────────────────────
 
 test('auth/login redirects to GitHub with a signed state; bad return paths are pinned', async () => {

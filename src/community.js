@@ -465,8 +465,11 @@ export async function flushCommunity(cfg, {
   // Only move the cursor on confirmed acceptance. If we crash between
   // the response and the cursor write, the next flush resends — the
   // worker accumulates blindly, so a duplicate would double-count.
-  // Rate-limiting on the worker side bounds the damage to one
-  // duplicate per minute per instance.
+  // The worker's 60s per-instance rate window does NOT bound this:
+  // flushes are 30 min apart (daemon.js communityFlushMs), so a
+  // crash-resend lands in a fresh window and counts in full. Exposure
+  // is one duplicate per crash in that window — accepted for vanity
+  // totals; a cursor in the payload would fix it properly.
   writeCursor({
     sessions: (cursor.sessions || 0) + payload.sessionsDelta,
     tokens:   (cursor.tokens   || 0) + payload.tokensDelta,

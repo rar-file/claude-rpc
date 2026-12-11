@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const {
   HEATMAP_DAYS, isDayKey, seriesValues, levelCutoffs, levelOf, seriesFacts,
-  renderHeatmap, renderStatsCard, mergeSeries,
+  renderHeatmap, renderStatsCard, mergeSeries, fmtNum,
 } = await import('../src/heatmap.js');
 const { buildDailySeries, buildProfilePayload } = await import('../src/community.js');
 const { dayKey } = await import('../src/scanner.js');
@@ -11,6 +11,14 @@ const { dayKey } = await import('../src/scanner.js');
 test('heatmap.js stays pure (the worker bundles it — no imports allowed)', () => {
   const src = readFileSync(new URL('../src/heatmap.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /^\s*import\s/m);
+});
+
+// The local fmtNum copy (pinned import-free above) must keep the negative
+// sign like canonical src/fmt.js — an earlier copy dropped it (-1500 → "1.5k").
+test('fmtNum (local copy): negatives keep their sign', () => {
+  assert.equal(fmtNum(-1500), '-1.5k');
+  assert.equal(fmtNum(-999), '-999');
+  assert.equal(fmtNum(1500), '1.5k');
 });
 
 test('isDayKey: real calendar dates only', () => {

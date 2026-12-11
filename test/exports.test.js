@@ -254,8 +254,10 @@ test('classifyHookCommand: legacy / dead / stale / ok against each install mode'
   assert.equal(classifyHookCommand('"/nvm/v24/bin/node" "/old/node_modules/claude-rpc/src/hook.js" PreToolUse', npm), 'stale');
   // The node the hooks were wired against was pruned (nvm uninstall).
   assert.equal(classifyHookCommand('"/gone/node" "/g/node_modules/claude-rpc/src/hook.js" PreToolUse', npm), 'dead');
-  // Packaged: anything not pointing at the canonical exe is stale.
-  const pkg = { packaged: true, npm: false, canonicalExe: 'C:/rpc/claude-rpc.exe', exists: () => true };
+  // Packaged: anything not pointing at the canonical exe is stale. The
+  // fixture is POSIX here: on win32 the same quoted form is 'quoted' (see
+  // below) — PowerShell rejects a leading quoted string.
+  const pkg = { packaged: true, npm: false, canonicalExe: 'C:/rpc/claude-rpc.exe', exists: () => true, platform: 'linux' };
   assert.equal(classifyHookCommand('"C:/rpc/claude-rpc.exe" hook Stop', pkg), 'ok');
   assert.equal(classifyHookCommand('"C:/other/claude-rpc.exe" hook Stop', pkg), 'stale');
   // Dev mode: no install-path check, but PATH-dependence is still broken.
@@ -263,6 +265,12 @@ test('classifyHookCommand: legacy / dead / stale / ok against each install mode'
   assert.equal(classifyHookCommand('"/usr/bin/node" "/repo/src/hook.js" Stop', dev), 'ok');
   assert.equal(classifyHookCommand('claude-rpc hook Stop', dev), 'legacy');
   assert.equal(classifyHookCommand('', dev), 'ok', 'empty command is not ours to judge');
+  // A leading quoted word is PowerShell-broken (#48) — win32 only; POSIX
+  // hooks are quoted by design, so the same command is not 'quoted' there.
+  assert.equal(classifyHookCommand('"C:/Program Files/nodejs/node.exe" "C:/x/hook.js" SessionStart', { ...npm, platform: 'win32' }), 'quoted');
+  assert.equal(classifyHookCommand('"C:/Program Files/nodejs/node.exe" "C:/x/hook.js" SessionStart', { ...npm, platform: 'linux' }), 'stale');
+  assert.equal(classifyHookCommand('"C:/rpc/claude-rpc.exe" hook Stop', { ...pkg, platform: 'win32' }), 'quoted', 'the packaged form is quoted-broken too when the path has spaces');
+  assert.equal(classifyHookCommand('C:/rpc/claude-rpc.exe hook Stop', { ...pkg, platform: 'win32' }), 'ok', 'the bare packaged form is fine');
 });
 
 test('ipcStateFromLog: most-recent line wins (up / down / unknown)', () => {

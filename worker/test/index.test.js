@@ -576,6 +576,12 @@ test('validateProfile: rejects bad handle / github / totals / id', () => {
   assert.match(validateProfile({ ...profileBody, instanceId: 'x' }), /instanceId/);
 });
 
+test('validateProfile: accepts @handle and GitHub profile URLs (Q4)', () => {
+  assert.equal(validateProfile({ ...profileBody, githubUser: '@octocat' }), null);
+  assert.equal(validateProfile({ ...profileBody, githubUser: 'https://github.com/torvalds' }), null);
+  assert.equal(validateProfile({ ...profileBody, githubUser: 'https://github.com/torvalds/linux' }), null);
+});
+
 test('handleProfile: SETS absolute totals (idempotent, not accumulated)', async () => {
   const env = makeEnv();
   let res = await handleProfile(profileRequest(profileBody), env);

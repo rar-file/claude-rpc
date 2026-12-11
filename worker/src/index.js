@@ -63,7 +63,7 @@
 // credential; bearer-authed requests resolve to it server-side via gh:<login>.
 
 import { renderBadge, fmtNum, fmtHours } from './badge.js';
-import { renderProfileCard, renderWrappedCard } from './card.js';
+import { renderCommunityProfileCard, renderWrappedCard } from './card.js';
 import { mintToken, verifyToken, SESSION_TTL_MS, STATE_TTL_MS } from './auth.js';
 // Shared with the CLI (src/heatmap.js is pure — no imports — so wrangler
 // bundles it straight in). One renderer means the live /heatmap and /stats
@@ -430,7 +430,7 @@ export async function handleUserCard(rawHandle, env) {
     const prof = owner ? await getProfile(env, owner) : null;
     if (prof) p = publicProfile(prof); // safe allowlist — never the machines map
   }
-  return svgBadgeResponse(renderProfileCard(p), p ? 300 : 60);
+  return svgBadgeResponse(renderCommunityProfileCard(p), p ? 300 : 60);
 }
 
 async function profileByHandle(env, rawHandle) {
@@ -617,7 +617,14 @@ function normHandle(input) {
 }
 function normGithub(input) {
   if (typeof input !== 'string' || !input) return null;
-  return /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(input) ? input : null;
+  // Strip the same prefixes the local normalizeGithubUser does
+  // (src/leaderboard.js) so `@user` and GitHub profile URLs verify instead
+  // of failing: a user pasting their profile URL must not lose their badge.
+  const u = input.trim()
+    .replace(/^@/, '')
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/\/.*$/, '');
+  return /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(u) ? u : null;
 }
 function cleanName(input) {
   if (typeof input !== 'string') return null;
@@ -1535,7 +1542,11 @@ function siteOrigin(env) {
 // lazy backfill from board:index (which carries githubUser for every
 // verified entry and is permanent for verified profiles).
 async function resolveGithubInstance(env, login) {
-  if (!normGithub(login)) return null;
+  // Normalise once up front: the KV key and the board comparison below must
+  // use the same form, or a caller passing `@user` / a profile URL would
+  // miss the direct lookup and backfill a polluted `gh:https://…` key.
+  login = normGithub(login);
+  if (!login) return null;
   const direct = await env.TOTALS.get(GH_KEY(login));
   // Defensive: if the gh: index ever points at a machine that has since been
   // aliased into a canonical, resolve through alias: so callers always get the
@@ -1724,6 +1735,12 @@ export function verifiedAtFor(prof, { resumed = false, pendingSince } = {}, now 
 // N. When N has no profile of its own and a canonical exists, linking still
 // succeeds (alias only) — a brand-new machine links in one command.
 async function applyVerifiedLink(env, machineId, login, stamp = {}) {
+  // Normalise once, like resolveGithubInstance: the KV key and the stored
+  // githubUser must use the same form, or a caller passing `@user` / a
+  // profile URL would backfill a polluted `gh:@user` key. An input that
+  // doesn't normalise at all is refused — never write it to KV.
+  login = normGithub(login);
+  if (!login) return { merged: false, profile: null };
   const existing = await resolveGithubInstance(env, login);
   if (existing && existing !== machineId) {
     const canonicalProfile = await getProfile(env, existing);

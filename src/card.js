@@ -15,6 +15,7 @@ import { fmtCost } from './pricing.js';
 import { rangeLabel, pickWindow } from './badge.js';
 import { VERSION } from './version.js';
 import { fmtNum, fmtHours, localDateStamp } from './fmt.js';
+import { escapeXml } from './svg.js';
 
 const W = 880;
 const H = 540;
@@ -37,14 +38,8 @@ const PALETTE = {
 
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function escapeXml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
+// Shared XML escaper lives in svg.js (was a 7-way copy; two copies printed
+// the literal string "null" for missing values).
 function rangeTitle(range) {
   const rl = rangeLabel(range);
   if (rl === 'all-time') return 'on claude';

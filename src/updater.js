@@ -16,10 +16,11 @@
 //
 // Pure decision functions up top (unit-tested); side effects below.
 
-import { readFileSync, writeFileSync, mkdirSync, accessSync, renameSync, chmodSync, unlinkSync, existsSync, constants as fsConstants } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, accessSync, chmodSync, unlinkSync, existsSync, constants as fsConstants } from 'node:fs';
 import { join, dirname, delimiter } from 'node:path';
 import { createHash } from 'node:crypto';
 import { STATE_DIR, ROOT, IS_PACKAGED, IS_NPM_INSTALL, IS_NPX, CANONICAL_EXE } from './paths.js';
+import { renameSyncRetry } from './atomic-rename.js';
 
 export const UPDATE_STATE_PATH = join(STATE_DIR, 'update.json');
 export const REGISTRY_URL = 'https://registry.npmjs.org/claude-rpc/latest';
@@ -196,8 +197,8 @@ export async function installPackaged(version, { exe = CANONICAL_EXE, asset = pa
     if (process.platform !== 'win32') chmodSync(tmp, 0o755);
     const said = await runVersion(tmp);
     if (said !== version) throw new Error(`downloaded binary reports ${said || 'nothing'}, expected ${version}`);
-    if (process.platform === 'win32' && existsSync(exe)) renameSync(exe, `${exe}.old-${Date.now()}`);
-    renameSync(tmp, exe);
+    if (process.platform === 'win32' && existsSync(exe)) renameSyncRetry(exe, `${exe}.old-${Date.now()}`);
+    renameSyncRetry(tmp, exe);
     return { ok: true, output: `replaced ${exe}` };
   } catch (e) {
     try { unlinkSync(tmp); } catch { /* never written */ }

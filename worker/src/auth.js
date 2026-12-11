@@ -62,7 +62,10 @@ function timingSafeEq(a, b) {
  * @param {number} [now] - Injectable clock for tests.
  */
 export async function mintToken(kind, claims, secret, ttlMs, now = Date.now()) {
-  const payload = JSON.stringify({ k: kind, ...claims, exp: now + ttlMs });
+  // `k` and `exp` are authoritative: a caller-supplied claim must never be
+  // able to override the token kind (a state token replayed as a session)
+  // or its expiry, so claims spread FIRST.
+  const payload = JSON.stringify({ ...claims, k: kind, exp: now + ttlMs });
   const p64 = b64url(te.encode(payload));
   const sig = b64url(await hmacSign(secret, p64));
   return `${p64}.${sig}`;
