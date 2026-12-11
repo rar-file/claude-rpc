@@ -125,16 +125,15 @@ export function clearSpawnFailures(failuresPath = SPAWN_FAILURES_PATH) {
 // (sub-millisecond), so 2s is already generous; a future-dated pid file
 // (clock skew, restored tmpdir) never qualifies.
 const CLAIM_GRACE_MS = 2_000;
+const CLOCK_SKEW_MS = 100;
 export function pidIsDaemon(pid, { info = null, alive = isAlive, now = Date.now(), staleMs = BEAT_STALE_MS, pidFileMtimeMs = null, claimGraceMs = CLAIM_GRACE_MS } = {}) {
   if (!pid || !alive(pid)) return false;
   if (!info) return true;
   if (info.pid !== pid) {
-    // The 1ms tolerance is for sub-millisecond skew: the pid file's mtime
-    // is a float while Date.now() is an integer, so a file written in the
-    // current millisecond can read as up to ~1ms "in the future". Without
-    // it the grace would false-reject in exactly the window it protects.
+    // A just-written file can read as slightly in the future: Windows' Date.now()
+    // ticks every ~16ms while file times are precise.
     const age = pidFileMtimeMs == null ? null : now - pidFileMtimeMs;
-    if (age != null && age >= -1 && age <= claimGraceMs) return true;
+    if (age != null && age >= -CLOCK_SKEW_MS && age <= claimGraceMs) return true;
     return false;
   }
   if (Number.isFinite(info.beatAt) && now - info.beatAt > staleMs) return false;
