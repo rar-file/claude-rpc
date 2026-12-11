@@ -74,7 +74,7 @@ a sub-command or flag form: `scan --force` (= `rescan`), `week --compare`
 (= `public` / `privacy`), `pause off` (= `resume`), `logs` (= `tail`), and
 `statcards` (= `badge`, `card`, `github-stat`, `calendar`, `session-card`,
 `readme`). The older names are aliases, not deprecations: they keep working,
-with their flags, for all of 1.x. `claude-rpc __complete` is the private
+with their flags, for all of 2.x. `claude-rpc __complete` is the private
 interface the completion scripts call; its output format is internal.
 
 Documented per-command flags (e.g. `badge --metric/--range/--out/--gist/--label`,
