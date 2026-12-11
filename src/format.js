@@ -962,6 +962,12 @@ export function applyIdle(state, cfg = {}) {
 
   // Local state is fresh.
   if (state.status === 'idle') {
+    // Idle per our hooks, yet a transcript was written well after the last
+    // hook: a session whose hooks don't reach us (opened before setup or a
+    // hook repair — Claude Code only loads hooks at session start). Show it
+    // instead of making the user restart Claude.
+    const unhooked = liveSessions.find((s) => now - (s.mtime || 0) <= idleMs && (s.mtime || 0) - last > 15_000);
+    if (unhooked) return borrowLiveSession(state, [unhooked], now);
     // No transcripts being written anywhere on disk — Claude Code may have
     // closed without a SessionEnd hook (force-quit, OS sleep, crash). By
     // default (idleWhenOpen=false) go straight to stale so a closed terminal

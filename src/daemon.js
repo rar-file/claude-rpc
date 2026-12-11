@@ -1159,6 +1159,7 @@ setInterval(runCommunityFlush, communityFlushMs);
 // global installs only), then hand over to a fresh daemon. The PID file is
 // removed first so the replacement's single-instance claim succeeds while this
 // process is still winding down.
+let settleTimer = null;
 async function runUpdateCheck() {
   try {
     const r = await checkForUpdate({ current: VERSION, auto: config.update?.auto !== false });
@@ -1170,6 +1171,12 @@ async function runUpdateCheck() {
       log(`auto-update: install of ${r.latest} failed: ${String(r.error).slice(-200)}`);
     } else if (r.plan.action === 'notify') {
       log(`auto-update: ${r.latest} available (${r.plan.reason})`);
+      // Don't sit out the rest of a 6h interval once the cooldown ends: check
+      // again just after it (jittered so the fleet doesn't hit npm at once).
+      if (/settling/.test(r.plan.reason) && !settleTimer) {
+        settleTimer = setTimeout(() => { settleTimer = null; runUpdateCheck(); }, 2 * 3_600_000 + 60_000 + Math.random() * 20 * 60_000);
+        settleTimer.unref?.();
+      }
     }
   } catch (e) {
     log('auto-update check threw:', e.message);
