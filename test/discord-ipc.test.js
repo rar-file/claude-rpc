@@ -347,6 +347,29 @@ test('a close before READY is a failed login, not a disconnect', async (t) => {
   assert.equal(drops, 0);
 });
 
+test('login moves past a socket that accepts but never answers', async (t) => {
+  const mute = await startFakeDiscord(t);
+  const good = await startFakeDiscord(t, { onHandshake: (s) => sendReady(s, { username: 'good' }) });
+  const client = new Client({ clientId: '1', transport: { pathList: [mute.sockPath, good.sockPath] }, readyTimeoutMs: 150 });
+  t.after(() => client.destroy());
+  let drops = 0;
+  client.on('disconnected', () => drops++);
+  await client.login();
+  assert.deepEqual([client.user.username, client.path, drops], ['good', good.sockPath, 0]);
+});
+
+test('an avoided path is tried last, but still used when it is the only one', async (t) => {
+  const onHandshake = (s) => sendReady(s, { username: 'x' });
+  const a = await startFakeDiscord(t, { onHandshake });
+  const b = await startFakeDiscord(t, { onHandshake });
+  for (const [pathList, want] of [[[a.sockPath, b.sockPath], b.sockPath], [[a.sockPath], a.sockPath]]) {
+    const client = new Client({ clientId: '1', transport: { pathList }, avoid: new Set([a.sockPath]) });
+    t.after(() => client.destroy());
+    await client.login();
+    assert.equal(client.path, want);
+  }
+});
+
 test('server close after ready emits disconnected', async (t) => {
   const fake = await startFakeDiscord(t, {
     onHandshake: (socket) => sendReady(socket, { username: 'u' }),

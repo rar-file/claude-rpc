@@ -185,6 +185,10 @@ export class Client extends EventEmitter {
     // pathList override is used by tests to point at a fake server; production
     // leaves it undefined and we discover the real Discord socket.
     this._pathList = options.transport?.pathList;
+    // Paths that connected before but didn't answer: tried after the others.
+    this._avoid = options.avoid ?? new Set();
+    this.path = null; // the path in use
+    this._destroyed = false;
     // Likewise test-only: how long login() waits for READY.
     this._readyTimeoutMs = options.readyTimeoutMs ?? CONNECT_TIMEOUT_MS;
     this.socket = null;
@@ -216,8 +220,11 @@ export class Client extends EventEmitter {
     });
   }
 
+  // → every candidate that accepted, best first; only the first is left open.
   async _openSocket() {
-    const paths = this._pathList ?? candidatePaths();
+    const all = this._pathList ?? candidatePaths();
+    const bad = (p) => Number(this._avoid.has(p));
+    const paths = [...all].sort((a, b) => bad(a) - bad(b)); // stable: avoided ones go last
     // Race every candidate concurrently rather than trying them one at a
     // time. On posix this list is already existence-filtered (usually just
     // one path), so it barely matters — but on Windows all 10 named-pipe
@@ -230,21 +237,40 @@ export class Client extends EventEmitter {
     // when more than one candidate accepts (e.g. a bridge alongside real
     // Discord).
     const sockets = await Promise.all(paths.map((p) => this._tryConnect(p)));
-    const winner = sockets.findIndex((s) => s !== null);
-    if (winner === -1) return null;
-    sockets.forEach((s, i) => { if (s && i !== winner) { try { s.destroy(); } catch { /* already gone */ } } });
-    return sockets[winner];
+    const accepted = paths.map((p, i) => ({ path: p, socket: sockets[i] })).filter((x) => x.socket);
+    accepted.slice(1).forEach(({ socket }) => { try { socket.destroy(); } catch { /* already gone */ } });
+    return accepted;
   }
 
   // Connect, handshake, and resolve once Discord sends READY (which also
   // populates `user`). Mirrors @xhayper: login() with no scopes === connect().
   async login() {
-    const socket = await this._openSocket();
-    if (!socket) {
+    this._destroyed = false;
+    const accepted = await this._openSocket();
+    if (!accepted.length) {
       const err = new Error('Could not connect to Discord client');
       err.code = 'ECONNREFUSED';
       throw err;
     }
+    // A socket that accepts but never answers (a hung client, another app on
+    // discord-ipc-0) must not hide a working Discord behind it: try each.
+    let lastErr;
+    for (const [i, cand] of accepted.entries()) {
+      const socket = i === 0 ? cand.socket : await this._tryConnect(cand.path);
+      if (this._destroyed) { socket?.destroy(); break; }
+      if (!socket) continue;
+      try {
+        await this._handshake(socket);
+        this.path = cand.path;
+        this.emit('ready');
+        return;
+      } catch (e) { lastErr = e; }
+      if (this._destroyed) break;
+    }
+    throw lastErr ?? Object.assign(new Error('Connection closed before ready'), { code: 'ECONNRESET' });
+  }
+
+  async _handshake(socket) {
     this.socket = socket;
     this._decode = createFrameDecoder();
 
@@ -284,7 +310,6 @@ export class Client extends EventEmitter {
       throw e;
     }
     // No OAuth scopes are ever requested, so READY === ready, same as the lib.
-    this.emit('ready');
   }
 
   _send(op, data) {
@@ -418,6 +443,7 @@ export class Client extends EventEmitter {
   }
 
   destroy() {
+    this._destroyed = true;
     // Best-effort close; don't emit 'disconnected' on an explicit teardown
     // (the daemon calls destroy() itself and manages its own reconnect).
     this._readyResolve = this._readyReject = null;

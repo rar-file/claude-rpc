@@ -13,6 +13,7 @@ import { applyPrivacy } from './privacy.js';
 import { pauseUntil } from './pause.js';
 import { loadConfig } from './config.js';
 import { selfHealOnUpdate } from './install.js';
+import { healHooks } from './autoheal.js';
 import { VERSION } from './version.js';
 import { desktopNotify, postWebhook, shouldWebhook, shouldNotify, sanitizeLabel } from './notify.js';
 import { CONFIG_PATH, STATE_PATH, PID_PATH, LOG_PATH, STATE_DIR, AGGREGATE_PATH, PAUSE_PATH, DAEMON_INFO_PATH, ROOT, IS_PACKAGED, CANONICAL_EXE } from './paths.js';
@@ -131,6 +132,16 @@ try {
   log('startup self-heal failed (continuing):', e?.message || String(e));
 }
 
+// Hooks can also break between updates (settings.json replaced, the node they
+// point at uninstalled), so keep checking while we run.
+function healHooksTick() {
+  if (isStopped()) return;
+  try { if (healHooks()) log('auto-fix: Claude Code hooks were missing or broken — re-wired'); }
+  catch (e) { log('auto-fix: could not repair hooks:', e?.message || String(e)); }
+}
+healHooksTick();
+setInterval(healHooksTick, 10 * 60_000).unref();
+
 let config = loadConfigWithLog();
 let aggregate = readAggregate() || null;
 let liveSessions = [];
@@ -166,6 +177,9 @@ let flushTimer = null;
 // A write is awaiting Discord's reply. Never stack a second one behind it: when
 // Discord stops answering, the stack all fails at once on the 10s deadline.
 let sendInFlight = false;
+// Discord IPC paths that connected but never answered a write. The next connect
+// tries any other Discord first; an answered write clears the mark.
+const silentPaths = new Set();
 // Timestamps (ms) of recent write ATTEMPTS (set + clear both hit Discord), for
 // the sliding-window rate cap below. The per-write gap alone leaves the daemon
 // riding Discord's ~5-per-20s SET_ACTIVITY ceiling — many triggers fire and a
@@ -194,7 +208,7 @@ function wasRejected(hash) {
 let lastNotifiedStatus = null;
 let reconnectTimer = null;
 // Current Discord reconnect step — pacing lives in presence.reconnectPlan
-// (fast flat poll while Discord isn't running, exponential backoff to 5min
+// (fast flat poll while Discord isn't running, exponential backoff to 1min
 // when a live client keeps failing). Reset on a successful connect.
 let reconnectDelayMs    = RECONNECT_BASE_MS;
 // The "Discord isn't running" poll is every ~15s; logging each miss would
@@ -619,6 +633,7 @@ async function doSend({ kind, activity, hash, logMsg }) {
     // resets the backoff: a Discord that accepts us and then drops or ignores
     // every write would otherwise be reconnected to every few seconds forever.
     reconnectDelayMs = RECONNECT_BASE_MS;
+    silentPaths.delete(sender.path);
     log(logMsg);
   } catch (e) {
     // We tore this connection down ourselves; whatever caused that has already
@@ -639,6 +654,7 @@ async function doSend({ kind, activity, hash, logMsg }) {
     // so a one-off app error (e.g. a rate-limit rejection) just waits for the
     // next push's retry instead of needlessly bouncing a healthy socket.
     if (isConnectionError(e)) {
+      if (e.code === 'ETIMEDOUT' && sender?.path) silentPaths.add(sender.path);
       log('setActivity error looks connection-level — forcing reconnect');
       connected = false;
       resetTransmit();
@@ -690,7 +706,7 @@ async function connect() {
     client.removeAllListeners();
     try { client.destroy(); } catch { /* already gone */ }
   }
-  const self = new Client({ clientId: config.clientId, transport: { type: 'ipc' } });
+  const self = new Client({ clientId: config.clientId, transport: { type: 'ipc' }, avoid: silentPaths });
   client = self;
 
   // Every handler ignores events from a client that has since been replaced.

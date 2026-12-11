@@ -4,6 +4,12 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+- **Windows setup no longer gives up when the install path has spaces or accented letters.** 2.0.0 refused to wire hooks when Windows couldn't shorten the path, so setup stopped before starting the daemon and no card appeared. It now wires a form every hook shell can run.
+- **A Discord connection that accepts but never answers no longer blocks the card.** The daemon used to retry that same connection forever; it now moves on to any other Discord connection on the machine, and waits at most a minute between retries instead of five.
+- **It repairs itself.** The daemon checks every 10 minutes that its Claude Code hooks exist and can run, and re-wires them if not. A daemon that died mid-session restarts on your next prompt instead of your next session, and an update whose hook re-wire failed is retried.
+- **Reopening Claude Code in the same folder shows the card again** even if its hooks aren't firing yet.
+
 ## [2.0.0] - 2026-12-11
 
 2.0 keeps 1.x's config, hooks, data and commands: nothing to migrate. Installs on 1.11 or newer update themselves; older ones need `npm i -g claude-rpc@latest` (or a fresh download) once.

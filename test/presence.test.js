@@ -389,7 +389,7 @@ test('reconnectPlan: Discord not running polls fast forever', () => {
   assert.equal(waits.at(-1), RECONNECT_ABSENT_CAP_MS);
 });
 
-test('reconnectPlan: a failing live client backs off to the 5min cap', () => {
+test('reconnectPlan: a failing live client backs off to the cap', () => {
   const waits = walk(false, 10);
   assert.deepEqual(waits.slice(0, 4), [5_000, 10_000, 20_000, 40_000]);
   assert.equal(waits.at(-1), RECONNECT_CAP_MS);

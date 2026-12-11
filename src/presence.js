@@ -170,13 +170,13 @@ export function throttleDecision({ hash, lastSentHash, lastSentAt, now, gapMs, f
 //             opens Discord after Claude Code waits out a multi-minute backoff
 //             and reads it as "presence doesn't work".
 //   present — a socket answered and then failed (handshake error, drop). Here
-//             the backoff protects a struggling client, so it climbs to 5min.
+//             the backoff protects a struggling client, so it climbs to 1min.
 //
 // `delayMs` is the current step; the caller stores `nextDelayMs` for the next
 // failure and resets to RECONNECT_BASE_MS on a successful connect. ±30% jitter
 // keeps sibling daemons from retrying in lockstep.
 export const RECONNECT_BASE_MS = 5_000;
-export const RECONNECT_CAP_MS = 300_000;
+export const RECONNECT_CAP_MS = 60_000;
 export const RECONNECT_ABSENT_CAP_MS = 15_000;
 export function reconnectPlan({ delayMs, absent, rand = Math.random() }) {
   const cap = absent ? RECONNECT_ABSENT_CAP_MS : RECONNECT_CAP_MS;

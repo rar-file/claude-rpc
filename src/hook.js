@@ -33,6 +33,44 @@ function parseInput() {
   try { return JSON.parse(readFileSync(0, 'utf8')); } catch { return {}; }
 }
 
+// Self-heal the daemon. A reboot, crash, OS sleep, or closed terminal can
+// leave nothing running, so the card silently never appears — and the
+// login-autostart entry (Run key / LaunchAgent / systemd --user) can be
+// missing, unloaded or unsupported (no systemd --user session, other
+// platforms). Sessions begin with SessionStart and every turn with
+// UserPromptSubmit, so make both
+// (best-effort) guarantee the daemon is up: presence is then assured
+// exactly when you're using Claude, on every platform. ensureDaemonRunning
+// is a no-op when a daemon is already alive and is cooldown-guarded against
+// spawn storms; the daemon's atomic claim reaps any duplicate. Opt out
+// with `autostart:false` in config.
+function healDaemon() {
+  try {
+    // CLAUDE_RPC_NO_AUTOSTART=1 is the per-environment opt-out (CI, containers,
+    // the test suite) for when editing config.json isn't practical.
+    let autostart = process.env.CLAUDE_RPC_NO_AUTOSTART !== '1';
+    try { if (autostart) autostart = loadConfig().autostart !== false; } catch { /* unreadable config — default on */ }
+    // A stale spawn marker + still no daemon means the PREVIOUS attempt
+    // never produced a live daemon (async death — the child spawned but
+    // died before claiming). Read before spawning: ensureDaemonRunning
+    // stamps a fresh marker first.
+    const prevFailed = previousSpawnFailed({ autostart });
+    ensureDaemonRunning({ autostart });
+    // Clear only once a daemon is actually up. A null return also means
+    // "spawn attempted but the child hasn't claimed yet" or "within the
+    // cooldown with the daemon still down" — clearing then would erase
+    // a real failure record. (ensureDaemonRunning throws on a spawn
+    // failure, so the catch below records those.)
+    if (daemonAlive()) clearSpawnFailures();
+    else if (prevFailed) recordSpawnFailure(new Error('daemon not running after previous spawn attempt'));
+  } catch (e) {
+    // Presence is best-effort — never break the user's turn — but record
+    // the failure persistently (this process is short-lived, so an
+    // in-memory counter would be useless) so doctor can surface it.
+    recordSpawnFailure(e);
+  }
+}
+
 // Handle a single hook event. Exported so the bundled exe can dispatch
 // directly (avoids spawning a child process per hook).
 export function processHookEvent(event, input = {}, now = Date.now()) {
@@ -91,43 +129,11 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
         model: input.model?.id || input.model || 'claude',
         status: 'idle',
       });
-      // Self-heal the daemon. A reboot, crash, OS sleep, or closed terminal can
-      // leave nothing running, so the card silently never appears — and the
-      // login-autostart entry (Run key / LaunchAgent / systemd --user) can be
-      // missing, unloaded or unsupported (no systemd --user session, other
-      // platforms). Every Claude Code session begins with this hook, so make it
-      // (best-effort) guarantee the daemon is up: presence is then assured
-      // exactly when you're using Claude, on every platform. ensureDaemonRunning
-      // is a no-op when a daemon is already alive and is cooldown-guarded against
-      // spawn storms; the daemon's atomic claim reaps any duplicate. Opt out
-      // with `autostart:false` in config.
-      try {
-        // CLAUDE_RPC_NO_AUTOSTART=1 is the per-environment opt-out (CI, containers,
-        // the test suite) for when editing config.json isn't practical.
-        let autostart = process.env.CLAUDE_RPC_NO_AUTOSTART !== '1';
-        try { if (autostart) autostart = loadConfig().autostart !== false; } catch { /* unreadable config — default on */ }
-        // A stale spawn marker + still no daemon means the PREVIOUS attempt
-        // never produced a live daemon (async death — the child spawned but
-        // died before claiming). Read before spawning: ensureDaemonRunning
-        // stamps a fresh marker first.
-        const prevFailed = previousSpawnFailed({ autostart });
-        ensureDaemonRunning({ autostart });
-        // Clear only once a daemon is actually up. A null return also means
-        // "spawn attempted but the child hasn't claimed yet" or "within the
-        // cooldown with the daemon still down" — clearing then would erase
-        // a real failure record. (ensureDaemonRunning throws on a spawn
-        // failure, so the catch below records those.)
-        if (daemonAlive()) clearSpawnFailures();
-        else if (prevFailed) recordSpawnFailure(new Error('daemon not running after previous spawn attempt'));
-      } catch (e) {
-        // Presence is best-effort — never break the user's turn — but record
-        // the failure persistently (this process is short-lived, so an
-        // in-memory counter would be useless) so doctor can surface it.
-        recordSpawnFailure(e);
-      }
+      healDaemon();
       break;
     }
     case 'UserPromptSubmit': {
+      healDaemon(); // a daemon that died mid-session comes back on the next prompt
       update((s) => {
         s.messages += 1;
         s.lastUserPrompt = now;
