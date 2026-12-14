@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseChangelog, buildEmbed, summaryFromCommit } from './changelog.js';
+import { buildStarEmbed, fetchNewStars } from './stars.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -185,6 +186,26 @@ async function pollReleases() {
   }
 }
 
+// ── #stars: thank each new stargazer ──────────────────────────────────
+// Seeded by `node stars.js --backfill`. Reads the public events feed (no
+// token); a WatchEvent from someone not yet thanked gets an embed. #N counts
+// back from the current total, newest star = total.
+async function pollStars() {
+  if (!state.starsPosted?.length) return;
+  const { stars, total } = await fetchNewStars(fetch);
+  const fresh = stars.filter((s) => !state.starsPosted.includes(s.login));
+  if (!fresh.length) return;
+  const chan = await channelId('stars');
+  if (!chan) return;
+  for (let i = 0; i < fresh.length; i++) {
+    const s = fresh[i];
+    const n = total ? total - (fresh.length - 1 - i) : state.starsPosted.length + 1;
+    await dapi('POST', `/channels/${chan}/messages`, { embeds: [buildStarEmbed(s.login, s.starredAt, n)], allowed_mentions: { parse: [] } });
+    state.starsPosted.push(s.login); save();
+    log('posted star', s.login);
+  }
+}
+
 // ── interactions (OS role buttons) ─────────────────────────────────────
 async function onInteraction(i) {
   const respond = (content) => dapi('POST', `/interactions/${i.id}/${i.token}/callback`, { type: 4, data: { content, flags: 64 } });
@@ -256,7 +277,9 @@ setInterval(safe(syncJoins, 'syncJoins'), 60_000);
 setInterval(safe(weekly, 'weekly'), 60_000);
 setInterval(safe(mirrorMembers, 'mirrorMembers'), 15 * 60_000);
 setInterval(safe(pollReleases, 'pollReleases'), 10 * 60_000);
+setInterval(safe(pollStars, 'pollStars'), 5 * 60_000);
 safe(syncJoins, 'syncJoins')();
 safe(mirrorMembers, 'mirrorMembers')();
 safe(pollReleases, 'pollReleases')();
+safe(pollStars, 'pollStars')();
 process.on('SIGTERM', () => { log('SIGTERM'); try { save(); } catch { /* ok */ } process.exit(0); });
