@@ -6,7 +6,7 @@
 // It holds a real gateway connection (so it shows online), serves the OS-role
 // buttons over INTERACTION_CREATE, keeps one permanent invite per source and
 // attributes joins by invite-use deltas, and posts the weekly leaderboard +
-// growth summary. The totals worker keeps serving /discord (redirect + click
+// growth summary, and posts new releases to #github-feed (changelog.js). The totals worker keeps serving /discord (redirect + click
 // counts) from KV; this process mirrors invite codes and join counts into that
 // KV through Cloudflare's API so the two stay in step.
 //
@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseChangelog, buildEmbed, summaryFromCommit } from './changelog.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -33,7 +34,7 @@ if (!TOKEN) { console.error('DISCORD_BOT_TOKEN is not set'); process.exit(1); }
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // ── state (atomic write) ────────────────────────────────────────────────
-let state = { invites: {}, uses: {}, joins: {}, lastWeekly: '' };
+let state = { invites: {}, uses: {}, joins: {}, lastWeekly: '', postedReleases: [] };
 try { if (existsSync(STATE_PATH)) state = { ...state, ...JSON.parse(readFileSync(STATE_PATH, 'utf8')) }; } catch { /* start fresh */ }
 function save() {
   writeFileSync(STATE_PATH + '.tmp', JSON.stringify(state, null, 2));
@@ -156,6 +157,34 @@ async function weekly(now = new Date()) {
   }
 }
 
+// ── release feed (#github-feed) ───────────────────────────────────────
+// Issues/PRs/stars arrive through a GitHub repo webhook pointed at this
+// channel's Discord webhook (…/github). Releases are posted here instead, as
+// one compact embed built from that tag's CHANGELOG.md section. state.postedReleases
+// was seeded by `node changelog.js --backfill`, so only new tags post.
+const GH = 'https://api.github.com/repos/rar-file/claude-rpc';
+async function gh(path) {
+  const res = await fetch(GH + path, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'claude-rpc-bot' } });
+  if (!res.ok) throw new Error(`GitHub ${path} → ${res.status}`);
+  return res.json();
+}
+async function pollReleases() {
+  if (!state.postedReleases?.length) return; // never seeded: don't dump history
+  const feed = await channelId('github-feed');
+  if (!feed) return;
+  const releases = (await gh('/releases?per_page=10')).filter((r) => !r.draft && !r.prerelease).reverse();
+  for (const r of releases) {
+    if (state.postedReleases.includes(r.tag_name)) continue;
+    const md = await (await fetch(`https://raw.githubusercontent.com/rar-file/claude-rpc/${r.tag_name}/CHANGELOG.md`)).text();
+    const entry = parseChangelog(md).find((e) => `v${e.version}` === r.tag_name)
+      || { version: r.tag_name.replace(/^v/, ''), date: r.published_at.slice(0, 10), intro: '', sections: [] };
+    const summary = summaryFromCommit((await gh(`/commits/${r.tag_name}`).catch(() => null))?.commit?.message);
+    await dapi('POST', `/channels/${feed}/messages`, { embeds: [buildEmbed(entry, { summary, releaseUrl: r.html_url, timestamp: r.published_at })], allowed_mentions: { parse: [] } });
+    state.postedReleases.push(r.tag_name); save();
+    log('posted release', r.tag_name);
+  }
+}
+
 // ── interactions (OS role buttons) ─────────────────────────────────────
 async function onInteraction(i) {
   const respond = (content) => dapi('POST', `/interactions/${i.id}/${i.token}/callback`, { type: 4, data: { content, flags: 64 } });
@@ -226,6 +255,8 @@ const safe = (fn, name) => () => fn().catch((e) => log(`${name} failed:`, e.mess
 setInterval(safe(syncJoins, 'syncJoins'), 60_000);
 setInterval(safe(weekly, 'weekly'), 60_000);
 setInterval(safe(mirrorMembers, 'mirrorMembers'), 15 * 60_000);
+setInterval(safe(pollReleases, 'pollReleases'), 10 * 60_000);
 safe(syncJoins, 'syncJoins')();
 safe(mirrorMembers, 'mirrorMembers')();
+safe(pollReleases, 'pollReleases')();
 process.on('SIGTERM', () => { log('SIGTERM'); try { save(); } catch { /* ok */ } process.exit(0); });
