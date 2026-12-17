@@ -20,7 +20,12 @@ import { localDateStamp } from './fmt.js';
 // v9: model buckets keyed by the model's real version (modelKeyFor) and the
 //     2026-11 price table (Fable 5.2, Sonnet 5.5 cache reads) — re-parse so
 //     history stops showing e.g. Fable 5.2 as "Fable 5" at 5.0 rates.
-const CACHE_VERSION = 9;
+// v10: records deduped by uuid across the whole file (issue #57: Claude Code
+//     re-appends history after /compact, and copies beyond the 200-id usage
+//     window counted again — tokens, cost, tool calls, ships, active time).
+//     Re-parse so inflated histories correct themselves; _parse also gains
+//     the recentUuids window the append path uses to spot a re-append.
+const CACHE_VERSION = 10;
 
 // Cap counted gap between consecutive timestamps. Anything larger is treated
 // as the user walking away — we count only what's plausibly active time.
@@ -301,6 +306,34 @@ function blankTranscriptSummary() {
 // split while staying cheap to persist in the scan cache.
 const RECENT_IDS_MAX = 200;
 
+// Record-level dedup (issue #57). Claude Code can re-append earlier history
+// to a transcript (seen after /compact): exact copies of old lines, same
+// uuid, message.id, usage and timestamp, thousands of lines later. The
+// 200-id usage window above can't see copies that far back, and tool calls /
+// ships / user messages on those lines had no dedup at all. A full parse
+// therefore skips any record whose uuid it has already seen in the file.
+// Split content-block lines of one message carry distinct uuids, so the
+// usageDelta final-usage logic is untouched; lines with no uuid keep their
+// old behaviour. Keyed with sessionId so a uuid reused across sessions in
+// one file (shouldn't happen) can't suppress a different session's record.
+function recordKey(r) {
+  return r.uuid ? `${r.sessionId || ''}:${r.uuid}` : null;
+}
+
+// Persisting every uuid in the scan cache would add megabytes per large
+// transcript, so the incremental append path only carries a window of the
+// most recent record keys — the same size as the usage window. An appended
+// record whose key is in that window is a proven re-append copy; one whose
+// timestamp is far older than the last record already counted is the
+// re-append signature for copies beyond the window. Either way the append
+// is abandoned and the file is re-parsed from scratch, where the in-memory
+// uuid set dedupes everything. The skew tolerance keeps ordinary
+// out-of-order writes (records are already sorted within a chunk) from
+// forcing that re-parse; a false positive costs one full re-parse of one
+// file and still produces correct counts.
+const RECENT_UUIDS_MAX = 200;
+const REAPPEND_SKEW_MS = ACTIVE_GAP_CAP_MS;
+
 // How much of this line's usage hasn't been counted yet for its message.id.
 // Claude Code writes one line per content block of an assistant message, each
 // repeating that message's usage. Input and cache counts repeat unchanged, but
@@ -340,6 +373,20 @@ function usageDelta(recent, msgId, u) {
 //               counted per line.
 //   lastRec   — the previous chunk's final timestamped record, so the
 //               active-time gap across a chunk boundary still accrues.
+//   seenUuids — record keys (see recordKey) already counted. On a full
+//               parse this covers the whole file, so re-appended copies are
+//               skipped wherever they land. On an append parse it is seeded
+//               with the persisted recentUuids window and grows over the
+//               appended chunk, which dedupes copies of records in the same
+//               chunk; priorUuids keeps the seeded set apart so a copy of a
+//               record counted by an EARLIER parse can be recognised.
+//   recentUuids — the last RECENT_UUIDS_MAX record keys, persisted in
+//               _parse to seed the next append parse.
+//   appendBaseTs / reappend — append parses only: the newest timestamp
+//               counted before this append, and the flag set when the
+//               appended bytes look like re-appended history (see
+//               REAPPEND_SKEW_MS). parseTranscript then discards the append
+//               and re-parses the file from scratch.
 function parseChunkInto(text, summary, pstate) {
   const fileSet = new Set(summary.files || []);
   // Records in their original order, retaining timestamps for per-day bucketing.
@@ -349,6 +396,28 @@ function parseChunkInto(text, summary, pstate) {
     if (!line) continue;
     const r = safeJson(line);
     if (!r) continue;
+    const key = recordKey(r);
+    if (key) {
+      if (pstate.seenUuids.has(key)) {
+        // A copy of a record an earlier parse already counted means the
+        // appended block is re-appended history, and copies beyond the
+        // window may already have slipped through — abandon the append.
+        // A copy of a record from this same chunk is simply skipped: the
+        // original was counted moments ago and nothing else is tainted.
+        if (pstate.priorUuids?.has(key)) { pstate.reappend = true; return; }
+        continue;
+      }
+      pstate.seenUuids.add(key);
+      pstate.recentUuids.push(key);
+      if (pstate.recentUuids.length > RECENT_UUIDS_MAX) pstate.recentUuids.shift();
+    }
+    if (pstate.appendBaseTs) {
+      const ts0 = parseTs(r.timestamp);
+      if (ts0 && ts0 < pstate.appendBaseTs - REAPPEND_SKEW_MS) {
+        pstate.reappend = true;
+        return;
+      }
+    }
     if (r.sessionId && !summary.sessionId) summary.sessionId = r.sessionId;
     if (r.cwd && !summary.cwd) {
       summary.cwd = r.cwd;
@@ -537,7 +606,8 @@ function parseChunkInto(text, summary, pstate) {
 // `_offset` (bytes consumed through the last complete line) and `_parse`
 // (the cross-chunk bookkeeping for parseChunkInto); anything that breaks the
 // append assumption (file shrank, entry predates these fields, `_offset`
-// null) falls back to a from-scratch parse.
+// null) falls back to a from-scratch parse. So does an append that turns out
+// to be re-appended history (issue #57, see recordKey).
 const TRANSCRIPT_CHUNK_BYTES = 1024 * 1024;
 
 export function parseTranscript(filePath, prev = null, { chunkBytes = TRANSCRIPT_CHUNK_BYTES } = {}) {
@@ -552,9 +622,16 @@ export function parseTranscript(filePath, prev = null, { chunkBytes = TRANSCRIPT
   const canAppend = !!(prev && prev._parse && typeof prev._offset === 'number'
     && typeof prev._size === 'number' && st.size >= prev._size);
   const summary = canAppend ? structuredClone(prev) : blankTranscriptSummary();
+  const priorUuids = canAppend ? new Set(prev._parse.recentUuids || []) : null;
   const pstate = canAppend
-    ? { recentIds: (prev._parse.recentIds || []).map((e) => e.slice()), lastRec: prev._parse.lastRec || null }
-    : { recentIds: [], lastRec: null };
+    ? { recentIds: (prev._parse.recentIds || []).map((e) => e.slice()),
+        lastRec: prev._parse.lastRec || null,
+        seenUuids: new Set(priorUuids), priorUuids,
+        recentUuids: [...priorUuids],
+        appendBaseTs: prev._parse.lastRec?.ts || prev.lastTs || null,
+        reappend: false }
+    : { recentIds: [], lastRec: null, seenUuids: new Set(), priorUuids: null,
+        recentUuids: [], appendBaseTs: null, reappend: false };
   const startOffset = canAppend ? prev._offset : 0;
 
   // Read in fixed chunks rather than the whole file at once: a cold scan walks
@@ -580,6 +657,10 @@ export function parseTranscript(filePath, prev = null, { chunkBytes = TRANSCRIPT
         if (nl !== -1) {
           parseChunkInto(data.toString('utf8', 0, nl + 1), summary, pstate);
           offset += nl + 1;
+          // Re-appended history spotted: the counts so far are tainted by
+          // any beyond-window copies, so stop reading and let the caller
+          // below redo this as a full parse.
+          if (pstate.reappend) break;
         }
         carry = Buffer.from(data.subarray(nl + 1)); // copy: `buf` is reused next read
       }
@@ -590,7 +671,7 @@ export function parseTranscript(filePath, prev = null, { chunkBytes = TRANSCRIPT
     }
   }
   const remainder = carry.toString('utf8');
-  if (remainder.trim()) {
+  if (!pstate.reappend && remainder.trim()) {
     if (safeJson(remainder) !== null) {
       // A complete final line that just isn't newline-terminated (fully
       // written file). Count it, but mark the entry non-appendable — if more
@@ -600,9 +681,14 @@ export function parseTranscript(filePath, prev = null, { chunkBytes = TRANSCRIPT
     }
     // else: a partial line mid-write — leave it for the next (append) read.
   }
+  // Append parse spotted re-appended history: discard it and re-parse from
+  // scratch, where the in-memory uuid set dedupes every copy (issue #57).
+  // Only an append parse can set this — a full parse has no priorUuids and
+  // no appendBaseTs — so the retry cannot recurse further.
+  if (pstate.reappend) return parseTranscript(filePath, null, { chunkBytes });
   summary._offset = offset;
   summary._size = st.size; // file size at this parse — guards the append fast-path above
-  summary._parse = { recentIds: pstate.recentIds, lastRec: pstate.lastRec };
+  summary._parse = { recentIds: pstate.recentIds, lastRec: pstate.lastRec, recentUuids: pstate.recentUuids };
   return summary;
 }
 
@@ -674,7 +760,7 @@ function readTranscriptCwd(path, mtimeMs) {
 // Per-transcript token cache. Reading a multi-MB .jsonl on every push tick
 // (4s) would be wasteful, so we only re-parse when the file's mtime has
 // advanced since the last read.
-const sessionTokenCache = new Map();  // path → { mtime, size, offset, tokens, seenIds, model }
+const sessionTokenCache = new Map();  // path → { mtime, size, offset, tokens, seenIds, model, recentUuids, lastTs }
 
 // Accumulate assistant-usage tokens from a chunk of complete JSONL lines.
 // Claude Code repeats a message's `usage` on every content-block line of that
@@ -683,12 +769,36 @@ const sessionTokenCache = new Map();  // path → { mtime, size, offset, tokens,
 // live count drifts away from the lifetime aggregate. Lines with no id
 // (rare/legacy) are counted every time, matching the full scanner. Also
 // captures the newest turn's model so a mid-session /model switch is visible.
+// Record-level uuid dedup mirrors parseChunkInto (issue #57): meta carries
+// the seen/prior/recent uuid bookkeeping and the append base timestamp, and
+// meta.reappend tells readSessionTokens to discard an append read that
+// turned out to be re-appended history and re-read the file from scratch.
 function sumUsageLines(text, tokens, seenIds, meta) {
   for (const line of iterLines(text)) {
     if (!line) continue;
     const r = safeJson(line);
     if (!r || r.type !== 'assistant') continue;
-    if (meta && r.message?.model) meta.model = r.message.model;
+    if (meta) {
+      const key = recordKey(r);
+      if (key) {
+        if (meta.seenUuids.has(key)) {
+          if (meta.priorUuids?.has(key)) { meta.reappend = true; return; }
+          continue;
+        }
+        meta.seenUuids.add(key);
+        meta.recentUuids.push(key);
+        if (meta.recentUuids.length > RECENT_UUIDS_MAX) meta.recentUuids.shift();
+      }
+      const ts = parseTs(r.timestamp);
+      if (ts) {
+        if (meta.appendBaseTs && ts < meta.appendBaseTs - REAPPEND_SKEW_MS) {
+          meta.reappend = true;
+          return;
+        }
+        if (!meta.lastTs || ts > meta.lastTs) meta.lastTs = ts;
+      }
+      if (r.message?.model) meta.model = r.message.model;
+    }
     if (!r.message?.usage) continue;
     const counted = usageDelta(seenIds || [], r.message?.id, r.message.usage);
     if (!counted) continue;
@@ -728,7 +838,16 @@ export function readSessionTokens(path) {
     ? { ...cached.tokens }
     : { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const seenIds = canAppend ? (cached.seenIds || []) : [];
-  const meta = { model: canAppend ? cached.model : null };
+  const priorUuids = canAppend ? new Set(cached.recentUuids || []) : null;
+  const meta = {
+    model: canAppend ? cached.model : null,
+    seenUuids: new Set(priorUuids || []),
+    priorUuids,
+    recentUuids: [...(priorUuids || [])],
+    appendBaseTs: canAppend ? (cached.lastTs || null) : null,
+    lastTs: canAppend ? (cached.lastTs || null) : null,
+    reappend: false,
+  };
   const startOffset = canAppend ? cached.offset : 0;
   let newOffset = startOffset;
 
@@ -758,7 +877,14 @@ export function readSessionTokens(path) {
     }
   }
 
-  lruTouch(sessionTokenCache, path, { mtime: st.mtimeMs, size: st.size, offset: newOffset, tokens, seenIds, model: meta.model });
+  // Append read spotted re-appended history (issue #57): drop the cache
+  // entry and re-read from scratch, where the uuid set dedupes every copy.
+  // The retry is a full read, which cannot set the flag again.
+  if (meta.reappend) {
+    sessionTokenCache.delete(path);
+    return readSessionTokens(path);
+  }
+  lruTouch(sessionTokenCache, path, { mtime: st.mtimeMs, size: st.size, offset: newOffset, tokens, seenIds, model: meta.model, recentUuids: meta.recentUuids, lastTs: meta.lastTs });
   return tokens;
 }
 

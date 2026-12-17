@@ -661,3 +661,136 @@ test('scan: a pruned transcript keeps counting; a moved one is not double-counte
   assert.equal(run(), 110);
   assert.equal(run(), 110, 'stable across rescans');
 });
+
+// ── Re-appended history (issue #57) ────────────────────────────────────
+// Claude Code can re-append earlier history to a transcript after /compact:
+// exact copies of old lines (same uuid, message.id, usage, timestamp)
+// thousands of lines later. The 200-id usage window cannot see copies that
+// far back, and tool calls / ships / user messages had no dedup at all, so
+// everything on those lines counted again. Records are now deduped by uuid
+// across the whole file; an append that turns out to be re-appended history
+// falls back to a full re-parse.
+const REAPPEND_BASE = Date.parse('2026-10-16T09:00:00Z');
+const reappendAsst = (uuid, id, ts, out) => ({
+  type: 'assistant', uuid, sessionId: 's1', cwd: '/tmp/proj',
+  timestamp: new Date(ts).toISOString(),
+  message: { id, model: 'claude-sonnet-4-5',
+    usage: { input_tokens: 100, output_tokens: out, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    content: [{ type: 'tool_use', name: 'Bash', input: { command: 'git commit -m x' } }] },
+});
+// 1 original (1,000 output) + 250 filler (10 each, a minute apart): the
+// filler evicts the original from every 200-entry window.
+function reappendHistory() {
+  const records = [reappendAsst('uuid-original', 'msg-original', REAPPEND_BASE, 1000)];
+  for (let i = 1; i <= 250; i++) {
+    records.push(reappendAsst(`uuid-${i}`, `msg-${i}`, REAPPEND_BASE + i * 60000, 10));
+  }
+  return records;
+}
+
+test('parseTranscript: a re-appended copy beyond the 200-id window counts once', () => {
+  const user = { type: 'user', uuid: 'uuid-user', sessionId: 's1', cwd: '/tmp/proj',
+    timestamp: new Date(REAPPEND_BASE).toISOString(), message: { content: 'go' } };
+  const history = [user, ...reappendHistory()];
+  const { dir, path } = makeTranscript([...history, history[0], history[1]]);
+  const s = parseTranscript(path);
+  assert.equal(s.outputTokens, 3500, '1,000 + 250×10, copy not recounted');
+  assert.equal(s.inputTokens, 25100);
+  assert.equal(s.toolCalls, 251);
+  assert.equal(s.ships, 251);
+  assert.equal(s.userMessages, 1, 're-appended user line not recounted');
+  assert.equal(s.activeMs, 250 * 60000, 'copy adds no active time');
+  rmSync(dir, { recursive: true });
+});
+
+test('parseTranscript: re-append arriving via incremental append falls back to a full re-parse', () => {
+  const history = reappendHistory();
+  const { dir, path } = makeTranscript(history);
+  const prev = parseTranscript(path);
+  assert.equal(prev.outputTokens, 3500);
+  // /compact re-appends the original line, then real work continues.
+  appendFileSync(path, [history[0],
+    reappendAsst('uuid-new', 'msg-new', REAPPEND_BASE + 251 * 60000, 10),
+  ].map((r) => JSON.stringify(r) + '\n').join(''));
+  const s = parseTranscript(path, prev);
+  assert.equal(s.outputTokens, 3510, 'only the genuinely new record adds tokens');
+  assert.equal(s.toolCalls, 252);
+  assert.equal(s.ships, 252);
+  assert.equal(s.activeMs, 251 * 60000, 'no capped gap re-accrues across the re-append boundary');
+  assert.deepEqual(
+    [s.outputTokens, s.toolCalls, s.activeMs, s.byDay],
+    (() => { const f = parseTranscript(path); return [f.outputTokens, f.toolCalls, f.activeMs, f.byDay]; })(),
+    'append result matches a full re-parse');
+  rmSync(dir, { recursive: true });
+});
+
+test('parseTranscript: fresh-timestamp re-append copies are caught by the uuid window', () => {
+  const history = reappendHistory();
+  const { dir, path } = makeTranscript(history);
+  const prev = parseTranscript(path);
+  // Copies carrying fresh timestamps defeat the old-timestamp trigger: the
+  // first is beyond the uuid window and slips into the append attempt, but
+  // the second is inside it, which abandons the append for a full re-parse
+  // that dedupes both.
+  const fresh = (r, ts) => ({ ...r, timestamp: new Date(ts).toISOString() });
+  appendFileSync(path, [
+    fresh(history[0], REAPPEND_BASE + 251 * 60000),
+    fresh(history[history.length - 1], REAPPEND_BASE + 252 * 60000),
+  ].map((r) => JSON.stringify(r) + '\n').join(''));
+  const s = parseTranscript(path, prev);
+  assert.equal(s.outputTokens, 3500);
+  assert.equal(s.toolCalls, 251);
+  assert.equal(s.activeMs, 250 * 60000);
+  rmSync(dir, { recursive: true });
+});
+
+test('parseTranscript: split-message lines with distinct uuids still count final usage once', () => {
+  const line = (uuid, out, ts, block) => ({ type: 'assistant', uuid, sessionId: 's1',
+    timestamp: ts, message: { id: 'msg_split', model: 'claude-opus-4-7',
+      usage: { input_tokens: 6, output_tokens: out, cache_read_input_tokens: 40000 },
+      content: [block] } });
+  const first = line('uuid-a', 9, '2026-10-16T09:00:10Z', { type: 'thinking', text: '...' });
+  const { dir, path } = makeTranscript([
+    first,
+    line('uuid-b', 300, '2026-10-16T09:00:11Z', { type: 'text', text: 'hi' }),
+    line('uuid-c', 640, '2026-10-16T09:00:12Z', { type: 'tool_use', name: 'Bash', input: { command: 'ls' } }),
+    first, // re-appended copy of the first split line
+  ]);
+  const s = parseTranscript(path);
+  assert.equal(s.outputTokens, 640, 'final usage, once');
+  assert.equal(s.inputTokens, 6);
+  assert.equal(s.cacheReadTokens, 40000);
+  assert.equal(s.toolCalls, 1);
+  assert.equal(Object.values(s.byModel)[0].turns, 1);
+  rmSync(dir, { recursive: true });
+});
+
+test('parseTranscript: lines with no uuid keep their old behaviour', () => {
+  const asst = { type: 'assistant', sessionId: 's1', timestamp: '2026-10-16T09:00:00Z',
+    message: { id: 'msg_legacy', model: 'claude-opus-4-7',
+      usage: { input_tokens: 10, output_tokens: 20 },
+      content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ls' } }] } };
+  const user = { type: 'user', sessionId: 's1', timestamp: '2026-10-16T09:00:00Z',
+    message: { content: 'go' } };
+  const { dir, path } = makeTranscript([user, asst, user, asst]);
+  const s = parseTranscript(path);
+  assert.equal(s.outputTokens, 20, 'usage still deduped by message.id window');
+  assert.equal(s.toolCalls, 2, 'no uuid → tool blocks count per line, as before');
+  assert.equal(s.userMessages, 2);
+  rmSync(dir, { recursive: true });
+});
+
+test('readSessionTokens: re-appended history does not inflate the live count', () => {
+  const history = reappendHistory();
+  const { dir, path } = makeTranscript(history);
+  assert.equal(readSessionTokens(path).output, 3500);
+  appendFileSync(path, [history[0],
+    reappendAsst('uuid-new', 'msg-new', REAPPEND_BASE + 251 * 60000, 10),
+  ].map((r) => JSON.stringify(r) + '\n').join(''));
+  const future = new Date(Date.now() + 5000);
+  utimesSync(path, future, future);
+  const t = readSessionTokens(path);
+  assert.equal(t.output, 3510, 'matches the aggregate scanner, copy not recounted');
+  assert.equal(t.input, 25200);
+  rmSync(dir, { recursive: true });
+});
