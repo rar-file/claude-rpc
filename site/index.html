@@ -9,7 +9,7 @@
 <link rel="canonical" href="https://claude-rpc.com/" />
 <meta name="keywords" content="claude code, discord rich presence, discord rpc, claude code hooks, anthropic, developer stats, cli, coding stats, claude wrapped" />
 <meta name="theme-color" content="#d97757" />
-<meta name="author" content="Archer Simmons" />
+<meta name="author" content="rar-file" />
 
 <meta property="og:site_name" content="claude-rpc" />
 <meta property="og:title" content="claude-rpc · your Claude Code sessions, live on Discord" />
@@ -50,7 +50,7 @@
     "https://github.com/rar-file/claude-rpc",
     "https://www.npmjs.com/package/claude-rpc"
   ],
-  "author": { "@type": "Person", "name": "Archer Simmons", "url": "https://github.com/rar-file" },
+  "author": { "@type": "Person", "name": "rar-file", "url": "https://github.com/rar-file" },
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
@@ -64,7 +64,7 @@
   "programmingLanguage": "JavaScript",
   "runtimePlatform": "Node.js 18+",
   "license": "https://github.com/rar-file/claude-rpc/blob/main/LICENSE",
-  "author": { "@type": "Person", "name": "Archer Simmons", "url": "https://github.com/rar-file" }
+  "author": { "@type": "Person", "name": "rar-file", "url": "https://github.com/rar-file" }
 }
 </script>
 
@@ -567,7 +567,7 @@
       <div class="dcard" role="img" aria-label="Discord Rich Presence card for Claude Code, cycling through its working, thinking, waiting and idle states">
         <div class="dcard-hdr">Playing</div>
         <div class="dcard-row">
-          <div class="dcard-art"><span class="big swap" id="dc-big" style="background-image:url('https://cdn.qualit.ly/clawd-working-building.gif')"></span><span class="dot" id="dc-small"></span></div>
+          <div class="dcard-art"><span class="big swap" id="dc-big" style="background-image:url('/img/clawd/clawd-working-building.gif')"></span><span class="dot" id="dc-small"></span></div>
           <div style="min-width:0">
             <div class="dcard-name">Claude Code</div>
             <div class="dcard-line swap" id="dc-details">Working in claude-rpc</div>
@@ -713,7 +713,7 @@
     <div class="feature wide clawd">
       <h3>all-time aggregates</h3>
       <p>Hours, prompts, tokens, sessions, streaks, hotspot files, lines added/removed, languages, bash commands, web domains, subagent runs &mdash; pulled from your transcripts and cached at <code>~/.claude-rpc/aggregate.json</code>.</p>
-      <img src="https://cdn.qualit.ly/clawd-working-typing.gif" alt="clawd typing" />
+      <img src="/img/clawd/clawd-working-typing.gif" alt="clawd typing" />
     </div>
     <div class="feature tall">
       <h3>cost estimate</h3>
@@ -744,7 +744,7 @@
     <div class="feature med clawd">
       <h3>auto-generated insights</h3>
       <p><code>claude-rpc insights</code> prints 3&ndash;5 contextual lines about your week &mdash; trend, peak weekday, hotspot, cost pace, streak progress. Useful for stand-ups, useful for self-awareness, useful for nothing &mdash; up to you.</p>
-      <img src="https://cdn.qualit.ly/clawd-sleeping.gif" alt="clawd sleeping" />
+      <img src="/img/clawd/clawd-sleeping.gif" alt="clawd sleeping" />
     </div>
   </div>
 </section>
@@ -1066,7 +1066,7 @@
     { details: 'Waiting on you · claude-rpc', state: 'Opus 5.5 · permission needed',          img: 'clawd-notification',     dot: '#f23f43', lbl: 'claude needs you, visible from any window or your phone' },
     { details: '23-day streak',               state: 'Day 53 · 1,284 sessions',               img: 'clawd-sleeping',         dot: '#5865f2', lbl: 'idle: lifetime stats rotate through instead' },
   ];
-  STATES.forEach((s) => { new Image().src = `https://cdn.qualit.ly/${s.img}.gif`; });
+  STATES.forEach((s) => { new Image().src = `/img/clawd/${s.img}.gif`; });
   const dcDetails = document.getElementById('dc-details');
   const dcState   = document.getElementById('dc-state');
   const dcBig     = document.getElementById('dc-big');
@@ -1082,7 +1082,7 @@
     setTimeout(() => {
       dcDetails.textContent = s.details;
       dcState.textContent = s.state;
-      dcBig.style.backgroundImage = `url('https://cdn.qualit.ly/${s.img}.gif')`;
+      dcBig.style.backgroundImage = `url('/img/clawd/${s.img}.gif')`;
       explain.textContent = s.lbl;
       swaps.forEach((el) => el.classList.remove('out'));
     }, 220);

@@ -264,7 +264,7 @@ body.page { overflow: auto; user-select: text; -webkit-user-select: text; }
   };
   const fmtHours = (ms) => { const h = (ms || 0) / 3.6e6; return h < 1 ? Math.round(h * 60) + 'm' : h < 10 ? h.toFixed(1) + 'h' : Math.round(h) + 'h'; };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const GIF = 'https://cdn.qualit.ly/';
+  const GIF = '/img/clawd/';
 
   // anim-stagger style helper
   let _i = 0; const A = (extra) => `style="--i:${_i++}${extra ? ';' + extra : ''}"`;

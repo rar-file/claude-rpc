@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "claude-rpc",
   "owner": {
-    "name": "RARcodes",
+    "name": "rar-file",
     "url": "https://github.com/rar-file"
   },
   "metadata": {

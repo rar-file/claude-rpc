@@ -4,6 +4,9 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Changed**
+- The presence GIFs now live in this repo (`site/img/clawd/`) and load from claude-rpc.com. Existing configs keep working as they are.
+
 ## [2.0.2] - 2026-12-11
 
 **Fixed**

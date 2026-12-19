@@ -180,16 +180,16 @@ export const DEFAULT_CONFIG = {
   showElapsed: true,
   activityType: 0,
   statusAssets: {
-    working:      "https://cdn.qualit.ly/clawd-working-building.gif",
-    thinking:     "https://cdn.qualit.ly/clawd-working-typing.gif",
-    compacting:   "https://cdn.qualit.ly/clawd-working-typing.gif",
-    shipped:      "https://cdn.qualit.ly/clawd-working-building.gif",
-    idle:         "https://cdn.qualit.ly/clawd-sleeping.gif",
-    stale:        "https://cdn.qualit.ly/clawd-sleeping.gif",
-    notification: "https://cdn.qualit.ly/clawd-notification.gif",
+    working:      "https://claude-rpc.com/img/clawd/clawd-working-building.gif",
+    thinking:     "https://claude-rpc.com/img/clawd/clawd-working-typing.gif",
+    compacting:   "https://claude-rpc.com/img/clawd/clawd-working-typing.gif",
+    shipped:      "https://claude-rpc.com/img/clawd/clawd-working-building.gif",
+    idle:         "https://claude-rpc.com/img/clawd/clawd-sleeping.gif",
+    stale:        "https://claude-rpc.com/img/clawd/clawd-sleeping.gif",
+    notification: "https://claude-rpc.com/img/clawd/clawd-notification.gif",
   },
   presence: {
-    largeImageKey: "https://cdn.qualit.ly/clawd-sleeping.gif",
+    largeImageKey: "https://claude-rpc.com/img/clawd/clawd-sleeping.gif",
     // Tooltip used when a status doesn't supply its own largeImageText.
     // The lifetime "credentials" line that travels with every status.
     largeImageText: "{modelPretty} · {allHours} on Claude · {streakLabel}",

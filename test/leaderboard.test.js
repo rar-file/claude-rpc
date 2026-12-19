@@ -46,7 +46,7 @@ test('cleanDisplayName: strips control chars, bounds length', () => {
 });
 
 test('normalizeGithubUser: accepts valid, strips @ and url, rejects junk', () => {
-  assert.equal(normalizeGithubUser('RARcodes'), 'RARcodes');
+  assert.equal(normalizeGithubUser('Rar-File'), 'Rar-File');
   assert.equal(normalizeGithubUser('@octocat'), 'octocat');
   assert.equal(normalizeGithubUser('https://github.com/torvalds'), 'torvalds');
   assert.equal(normalizeGithubUser('https://github.com/torvalds/linux'), 'torvalds');

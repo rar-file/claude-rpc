@@ -20,7 +20,7 @@
   };
   const fmtHours = (ms) => { const h = (ms || 0) / 3.6e6; return h < 1 ? Math.round(h * 60) + 'm' : h < 10 ? h.toFixed(1) + 'h' : Math.round(h) + 'h'; };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  const GIF = 'https://cdn.qualit.ly/';
+  const GIF = 'https://claude-rpc.com/img/clawd/';
 
   // anim-stagger style helper. Extra declarations go INTO this one attribute:
   // a second style="" on the same tag is dropped by the HTML parser (the first
