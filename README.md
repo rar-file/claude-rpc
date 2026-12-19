@@ -4,10 +4,10 @@
 
 <br/><br/>
 
-<img src="https://claude-rpc.com/img/clawd/clawd-working-building.gif" width="104" alt="working" />
-<img src="https://claude-rpc.com/img/clawd/clawd-working-typing.gif" width="104" alt="thinking" />
-<img src="https://claude-rpc.com/img/clawd/clawd-notification.gif" width="104" alt="waiting on you" />
-<img src="https://claude-rpc.com/img/clawd/clawd-sleeping.gif" width="104" alt="idle" />
+<img src="https://raw.githubusercontent.com/rar-file/claude-rpc/main/site/img/clawd/clawd-working-building.gif" width="104" alt="working" />
+<img src="https://raw.githubusercontent.com/rar-file/claude-rpc/main/site/img/clawd/clawd-working-typing.gif" width="104" alt="thinking" />
+<img src="https://raw.githubusercontent.com/rar-file/claude-rpc/main/site/img/clawd/clawd-notification.gif" width="104" alt="waiting on you" />
+<img src="https://raw.githubusercontent.com/rar-file/claude-rpc/main/site/img/clawd/clawd-sleeping.gif" width="104" alt="idle" />
 
 <sub>the card's live states — <b>working</b> · <b>thinking</b> · <b>waiting</b> · <b>idle</b></sub>
 
