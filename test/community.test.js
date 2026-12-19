@@ -326,14 +326,14 @@ test('flushCommunity: strips trailing slashes from the endpoint', async () => {
 
 test('buildProfilePayload: absolute lifetime totals + identity fields', () => {
   const agg = { sessions: 10, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 7_000_000_000, cacheWriteTokens: 0, activeMs: 7200, streak: 9 };
-  const profileCfg = { handle: 'archer', displayName: 'Archer', githubUser: 'RARcodes', enabled: true };
+  const profileCfg = { handle: 'archer', displayName: 'Archer', githubUser: 'rar-file', enabled: true };
   const p = buildProfilePayload(agg, profileCfg, { instanceId: VALID_ID, now: 5 });
   assert.equal(p.tokens, 7_000_001_500); // absolute sum, not a delta — no cap rejection
   assert.equal(p.sessions, 10);
   assert.equal(p.activeMs, 7200);
   assert.equal(p.streak, 9);
   assert.equal(p.handle, 'archer');
-  assert.equal(p.githubUser, 'RARcodes');
+  assert.equal(p.githubUser, 'rar-file');
   assert.equal(p.instanceId, VALID_ID);
   // no delta fields
   assert.equal(p.tokensDelta, undefined);
@@ -357,7 +357,7 @@ test('flushProfile: POSTs absolute totals to /profile (no cursor)', async () => 
     writeFileSync(paths.aggregatePath, JSON.stringify({ sessions: 95, inputTokens: 0, outputTokens: 0, cacheReadTokens: 9_427_309_583, cacheWriteTokens: 0, activeMs: 189022681, streak: 7 }));
     const calls = [];
     const cfg = {
-      profile: { enabled: true, handle: 'archer', displayName: 'Archer', githubUser: 'RARcodes' },
+      profile: { enabled: true, handle: 'archer', displayName: 'Archer', githubUser: 'rar-file' },
       community: { instanceId: VALID_ID, endpoint: 'https://example.test' },
     };
     const r = await flushProfile(cfg, { aggregatePath: paths.aggregatePath, fetchImpl: fakeFetch({ body: '{"ok":true,"profile":{}}' }, calls) });

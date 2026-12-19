@@ -336,8 +336,8 @@ The trust boundary is deliberately narrow:
 
 ### 3e. Presence GIF assets — Discord-side only
 
-`default-config.js` references `https://cdn.qualit.ly/clawd-*.gif`. These URLs
-are handed to Discord as image keys; **Discord's** client fetches them to render
+`default-config.js` references `https://claude-rpc.com/img/clawd/clawd-*.gif`.
+These URLs are handed to Discord as image keys; **Discord's** client fetches them to render
 the card. The daemon itself doesn't download them. Swap them for your own URLs
 in `config.json` if you prefer.
 
