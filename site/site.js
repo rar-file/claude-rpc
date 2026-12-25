@@ -48,9 +48,9 @@ const mix = (a, b, k) => Array.isArray(a) ? a.map((v, i) => mix(v, b[i], k)) : t
 const blend = (a, b, k) => Object.fromEntries(Object.keys(a).map((n) => [n, mix(a[n], b[n], k)]));
 const rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 
-function beach(host, { state = 'work', px = 4, sand = 46, sea = 34, castle = .5, sun = .5, clouds = 1 } = {}) {
+function beach(host, { state = 'work', px = 4, sand = 46, sea = 34, castle = .5, sun = .5, clouds = 1, built = 1, arc = false } = {}) {
   const cv = document.createElement('canvas'), x = cv.getContext('2d'); host.prepend(cv);
-  let W = 0, H = 0, P = DAY[state], tick = 0, job = 0;
+  let W = 0, H = 0, P = DAY[state], tick = 0, job = 0, goal = built;
   const r = (c, a, b, w, h) => { x.fillStyle = c; x.fillRect(Math.round(a), Math.round(b), Math.round(w), Math.round(h)); };
   const disc = (c, cx, cy, R) => { for (let y = -R; y <= R; y++) { const w = Math.floor(Math.sqrt(R * R + R - y * y)); r(c, cx - w, cy + y, w * 2 + 1, 1); } };
   const cloud = (cx, cy, s) => { r(P.shade, cx, cy + 3 * s, 22 * s, 2 * s); r(P.cloud, cx - s, cy + s, 24 * s, 2 * s); r(P.cloud, cx + 3 * s, cy - s, 15 * s, 2 * s); r(P.cloud, cx + 6 * s, cy - 3 * s, 7 * s, 2 * s); };
@@ -59,7 +59,7 @@ function beach(host, { state = 'work', px = 4, sand = 46, sea = 34, castle = .5,
     for (let i = 0; i < n; i++) { const a = Math.round(hz * i / n), b = Math.round(hz * (i + 1) / n); r(P.sky[i], 0, a, W, b - a);
       if (i) for (let k = 0; k < 3; k++) for (let c = (k % 2); c < W; c += 2 + k * 2) r(P.sky[i], c, a - 1 - k, 1, 1); }
     if (P.star > .3) for (let i = 0; i < W / 4; i++) if (rnd(i + (tick >> 3)) > .12) r(i % 5 ? '#9fc3d6' : '#ffffff', rnd(i) * W, rnd(i + 99) * hz * .86, 1, 1);
-    const sx = Math.round(W * sun), sy = Math.max(14, Math.round(hz * P.sunY * (W * px < 700 ? .3 : 1))); disc(P.sun, sx, sy, 11);
+    const sx = Math.round(W * sun), sy = Math.max(arc ? 32 : 14, Math.round(hz * P.sunY * (arc || W * px >= 700 ? 1 : .3))); disc(P.sun, sx, sy, 11);
     if (P.star > .5) disc(P.sky[0], sx + 5, sy - 3, 9);
     for (let i = 0; clouds && i < W / 70 + 1; i++) cloud(((rnd(i + 3) * W * 1.3 + i * 40 + tick * .12) % (W + 60)) - 40, 12 + rnd(i + 7) * hz * .55, i % 3 ? 1 : 2);
     r(P.sea[0], 0, hz, W, sea); r(P.sea[1], 0, hz + sea * .4, W, sea); r(P.sea[2], 0, hz + sea * .78, W, sea);
@@ -69,16 +69,18 @@ function beach(host, { state = 'work', px = 4, sand = 46, sea = 34, castle = .5,
     for (let c = 0; c < W; c++) { const e = Math.sin(c / 13) * 1.6 + Math.sin(c / 5.3) * .8, y = Math.round(top + e);
       r(P.foam, c, y - 2 + lap, 1, 2); r(P.wet, c, y + lap, 1, 5); r(P.sand, c, y + 4, 1, sand); }
     for (let i = 0; i < W * sand / 60; i++) r(P.dark, rnd(i + 300) * W, top + 8 + rnd(i + 700) * (sand - 9), rnd(i) > .7 ? 2 : 1, 1);
-    if (castle) { const c = Math.round(W * castle), b = top + 19, T = (o, w, h) => { r(P.castle, c + o, b - h, w, h); r(P.castle2, c + o + w - 2, b - h, 2, h); for (let k = 0; k < w; k += 4) r(P.castle, c + o + k, b - h - 2, 2, 2); };
+    // A castle still being built rises out of the sand: built goes from 0 to 1.
+    if (castle && built) { x.save(); x.beginPath(); x.rect(0, top + 21 - 34 * built, W, 34 * built); x.clip(); const c = Math.round(W * castle), b = top + 19, T = (o, w, h) => { r(P.castle, c + o, b - h, w, h); r(P.castle2, c + o + w - 2, b - h, 2, h); for (let k = 0; k < w; k += 4) r(P.castle, c + o + k, b - h - 2, 2, 2); };
       r(P.dark, c - 19, b, 42, 2); T(-17, 10, 13); T(9, 10, 15); T(-8, 18, 20); r(P.castle2, c - 2, b - 8, 5, 8); r(P.castle2, c - 13, b - 9, 2, 3); r(P.castle2, c + 12, b - 10, 2, 3);
-      r(P.castle2, c, b - 31, 1, 10); r('#5865f2', c + 1, b - 31, 7 - ((tick >> 2) % 2), 4); }
+      r(P.castle2, c, b - 31, 1, 10); r('#5865f2', c + 1, b - 31, 7 - ((tick >> 2) % 2), 4); x.restore(); }
   }
   const size = () => { const b = host.getBoundingClientRect(); W = cv.width = Math.ceil(b.width / px); H = cv.height = Math.ceil(b.height / px); draw(); };
   new ResizeObserver(size).observe(host); size();
   let seen = true; new IntersectionObserver((e) => { seen = e[0].isIntersecting; }).observe(host);
-  if (!still) setInterval(() => { if (seen && !document.hidden) { tick++; draw(); } }, 160);
+  if (!still) setInterval(() => { if (seen && !document.hidden) { tick++; built = Math.min(goal, built + .02); draw(); } }, 160);
   host.style.setProperty('--sky-ink', P.ink);
-  return (next) => {
+  return (next, part = goal) => {
+    goal = part; if (still || built > goal) built = goal;
     const from = P, to = DAY[next]; let k = 0; clearInterval(job); host.style.setProperty('--sky-ink', to.ink);
     if (still) { P = to; return draw(); }
     job = setInterval(() => { k += .125; P = k >= 1 ? to : blend(from, to, k); if (k >= 1) clearInterval(job); draw(); }, 55);

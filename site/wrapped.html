@@ -4,201 +4,103 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Claude Wrapped · your year with Claude Code</title>
-<meta name="description" content="Your year on Claude Code as an animated story: hours, streaks, tokens, top language, peak hours. Publish yours with one command: claude-rpc wrapped --publish." />
+<meta name="description" content="Your year with Claude Code as a short animated story: hours, streak, tokens, languages and your busiest hour. Publish it with one command and share the link." />
 <link rel="canonical" href="https://claude-rpc.com/wrapped" />
-<link rel="icon" type="image/png" href="/img/favicon.png" />
-<link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
 <meta property="og:site_name" content="claude-rpc" />
 <meta property="og:title" content="Claude Wrapped · your year with Claude Code" />
-<meta property="og:description" content="An animated year-in-review for Claude Code. Publish yours with one command: claude-rpc wrapped --publish" />
-<meta property="og:image" content="https://claude-rpc.com/img/preview.gif" />
+<meta property="og:description" content="Your year with Claude Code as a short animated story. Publish it with one command and share the link." />
 <meta property="og:url" content="https://claude-rpc.com/wrapped" />
 <meta property="og:type" content="website" />
+<meta property="og:image" content="https://claude-rpc.com/img/preview.gif" />
+<meta property="og:image:type" content="image/gif" />
+<meta property="og:image:width" content="800" />
+<meta property="og:image:height" content="420" />
+<meta property="og:image:alt" content="A pixel crab hammering on a beach, with the words: your Claude Code session, live on Discord" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:image" content="https://claude-rpc.com/img/preview.gif" />
-<meta name="theme-color" content="#1a1611" />
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;800&family=JetBrains+Mono:wght@400;700&family=Figtree:wght@500;600&family=Jersey+10&display=swap" rel="stylesheet">
-<style>
-/* Claude Wrapped — full-screen, animated, Spotify-Wrapped-style story.
-   This is the LOCAL `claude-rpc wrapped` experience (src/server/assets/
-   wrapped.css) served on the web from the published payload. Keep the two in
-   lockstep — the local page is the source of truth for look and motion. */
-* { margin: 0; padding: 0; box-sizing: border-box; }
-:root {
-  --ink: #1a1611; --paper: #f4ede0; --rust: #c2491e; --rust3: #f08a4a;
-  --tape: #f2d76e; --grass: #4a9462; --blurple: #5865f2; --plum: #7b3f6b;
-}
-html, body { height: 100%; overflow: hidden; background: var(--ink); }
-body {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
-  color: var(--paper); -webkit-font-smoothing: antialiased;
-  user-select: none; -webkit-user-select: none;
-}
-/* landing / error states may need to scroll on short screens */
-body.page { overflow: auto; user-select: text; -webkit-user-select: text; }
-.boot {
-  position: fixed; inset: 0; display: grid; place-items: center;
-  font-family: 'JetBrains Mono', monospace; color: var(--paper); opacity: 0.7;
-  letter-spacing: 1px;
-}
-.dots::after { content: ''; animation: dots 1.4s steps(4, end) infinite; }
-@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+<meta name="theme-color" content="#6fc6ea" />
 
-/* ── story shell ─────────────────────────────────────────────── */
-.story { position: fixed; inset: 0; overflow: hidden; }
-.bars {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 30;
-  display: flex; gap: 5px; padding: 14px 16px;
-}
-.bar { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,0.28); overflow: hidden; }
-.bar > i { display: block; height: 100%; width: 0; background: rgba(255,255,255,0.95); }
-.bar.done > i { width: 100%; }
-.bar.active > i { animation: fill var(--dur, 5500ms) linear forwards; }
-.story.paused .bar.active > i { animation-play-state: paused; }
-@keyframes fill { to { width: 100%; } }
-
-.brandtag {
-  position: absolute; top: 26px; left: 0; right: 0; z-index: 25; text-align: center;
-  font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 3px;
-  text-transform: uppercase; opacity: 0.65; pointer-events: none;
-}
-
-/* nav tap zones */
-.tap { position: absolute; top: 0; bottom: 0; width: 35%; z-index: 20; cursor: pointer; }
-.tap.left { left: 0; } .tap.right { right: 0; width: 65%; }
-
-/* ── slides ──────────────────────────────────────────────────── */
-.slide {
-  position: absolute; inset: 0; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; text-align: center;
-  padding: 64px 30px; gap: 14px;
-  opacity: 0; visibility: hidden; transition: opacity 0.45s ease;
-}
-.slide.active { opacity: 1; visibility: visible; }
-.slide.ink    { background: radial-gradient(125% 125% at 50% 0%, #2c241b 0%, #1a1611 55%, #0e0b07 100%); color: var(--paper); }
-.slide.rust   { background: linear-gradient(155deg, #d6551e 0%, #b03c14 58%, #8d2f11 100%); color: var(--paper); }
-.slide.gold   { background: linear-gradient(155deg, #f7e294 0%, #f0cd54 55%, #e3b133 100%); color: var(--ink); }
-.slide.grass  { background: linear-gradient(155deg, #59ab76 0%, #418456 58%, #316843 100%); color: var(--paper); }
-.slide.blurple{ background: linear-gradient(155deg, #717bff 0%, #5158d6 52%, #6b3f86 100%); color: var(--paper); }
-.slide.plum   { background: linear-gradient(155deg, #9c5085 0%, #6e3760 55%, #4b2643 100%); color: var(--paper); }
-.slide.paper  { background: linear-gradient(155deg, #f9f3e8 0%, #f1e7d6 55%, #e5d9c0 100%); color: var(--ink); }
-
-/* content sits above the watermark + glow */
-.slide > * { position: relative; z-index: 1; }
-
-/* soft floating glow blob behind everything */
-.slide::before {
-  content: ''; position: absolute; z-index: 0; width: 80vmin; height: 80vmin; border-radius: 50%;
-  left: 50%; top: 15%; transform: translate(-50%, -50%);
-  background: radial-gradient(closest-side, rgba(255,255,255,0.17), transparent 72%);
-  pointer-events: none; filter: blur(10px); animation: float 9s ease-in-out infinite;
-}
-.slide.gold::before, .slide.paper::before { background: radial-gradient(closest-side, rgba(194,73,30,0.14), transparent 72%); }
-@keyframes float { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-45%, -57%) scale(1.15); } }
-
-/* giant faded background number / glyph */
-.wm {
-  position: absolute; inset: 0; z-index: 0; display: grid; place-items: center; pointer-events: none;
-  font-weight: 800; font-size: 46vmin; line-height: 1; letter-spacing: -6px;
-  opacity: 0.075; transform: rotate(-9deg); white-space: nowrap;
-}
-
-/* subtle dot grid texture */
-.slide::after {
-  content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none; opacity: 0.09;
-  background-image: radial-gradient(currentColor 1px, transparent 1.4px);
-  background-size: 26px 26px;
-}
-
-/* entrance — children with .anim blur + rise in, staggered */
-.slide .anim { opacity: 0; transform: translateY(30px) scale(0.97); filter: blur(7px); }
-.slide.active .anim { animation: rise 0.75s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i, 0) * 0.13s + 0.12s); }
-@keyframes rise { to { opacity: 1; transform: none; filter: blur(0); } }
-.slide.active .pop { animation: pop 0.65s cubic-bezier(.2,1.4,.4,1) forwards; animation-delay: calc(var(--i, 0) * 0.13s + 0.16s); }
-@keyframes pop { 0% { opacity: 0; transform: scale(0.55); } 100% { opacity: 1; transform: scale(1); } }
-
-.kicker { font-family: 'JetBrains Mono', monospace; font-size: clamp(13px, 3.6vw, 17px); letter-spacing: 1px; opacity: 0.85; max-width: 16ch; line-height: 1.5; }
-.huge   { font-weight: 800; font-size: clamp(64px, 22vw, 168px); line-height: 0.92; letter-spacing: -4px; }
-.big    { font-weight: 800; font-size: clamp(40px, 13vw, 104px); line-height: 0.98; letter-spacing: -2px; }
-.sub    { font-family: 'JetBrains Mono', monospace; font-size: clamp(13px, 3.6vw, 16px); opacity: 0.8; max-width: 26ch; line-height: 1.6; }
-.unit   { font-weight: 700; font-size: clamp(22px, 7vw, 44px); letter-spacing: -1px; }
-.tapebadge {
-  display: inline-block; background: var(--tape); color: var(--ink);
-  font-family: 'JetBrains Mono', monospace; font-weight: 700; letter-spacing: 1px;
-  padding: 7px 14px; border: 2px solid var(--ink); transform: rotate(-2deg);
-  font-size: clamp(15px, 4.5vw, 22px); text-transform: uppercase;
-}
-.gif { width: clamp(96px, 28vw, 150px); image-rendering: auto; }
-
-/* model split bars */
-.msplit { width: min(86vw, 420px); display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
-.msrow { display: flex; align-items: center; gap: 10px; font-family: 'JetBrains Mono', monospace; font-size: 13px; }
-.msrow .lbl { width: 88px; text-align: right; opacity: 0.9; }
-.mstrack { flex: 1; height: 14px; background: rgba(0,0,0,0.18); border-radius: 8px; overflow: hidden; }
-.slide.gold .mstrack, .slide.paper .mstrack { background: rgba(0,0,0,0.12); }
-.msfill { display: block; height: 100%; width: 0; background: currentColor; border-radius: 8px;
-  transition: width 0.95s cubic-bezier(.2,.7,.2,1) 0.35s; }
-.slide.active .msfill { width: var(--w, 0%); }
-.msrow .pct { width: 44px; opacity: 0.85; }
-
-/* ── finale summary ──────────────────────────────────────────── */
-/* z-index lifts the card + action buttons ABOVE the full-screen .tap nav
-   zones (z-index 20) — otherwise the tap layer swallows every button click. */
-.summary { width: min(92vw, 460px); position: relative; z-index: 24; }
-.card {
-  background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
-  box-shadow: 8px 9px 0 rgba(0,0,0,0.35); padding: 24px 24px 20px; text-align: left;
-}
-.card h2 { font-size: clamp(26px, 8vw, 36px); letter-spacing: -1.5px; margin-bottom: 2px; }
-.card .meta { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5c5147; margin-bottom: 16px; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
-.cellk { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; color: #5c5147; text-transform: uppercase; }
-.cellv { font-weight: 800; font-size: clamp(20px, 6vw, 26px); letter-spacing: -0.5px; line-height: 1.1; }
-.cellv.rust { color: var(--rust); } .cellv.grass { color: var(--grass); }
-.foot { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #8a7c6d; margin-top: 16px; border-top: 1px dashed #c9bca3; padding-top: 10px; }
-.actions { display: flex; gap: 10px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
-.btn {
-  font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 13px;
-  padding: 11px 18px; border: 2px solid var(--paper); background: transparent; color: var(--paper);
-  cursor: pointer; letter-spacing: 0.5px; border-radius: 2px; text-decoration: none; display: inline-block;
-}
-.btn.primary { background: var(--paper); color: var(--ink); }
-.btn:hover { transform: translateY(-1px); }
-
-.hint { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 10px; opacity: 0.5; z-index: 25; pointer-events: none; }
-@media (max-width: 420px) { .grid { gap: 12px 14px; } }
-
-/* ── web-only: landing + empty states (no handle / nothing published) ── */
-.page-wrap {
-  min-height: 100%; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; text-align: center; padding: 72px 26px 56px; gap: 16px;
-  background: radial-gradient(125% 125% at 50% 0%, #2c241b 0%, #1a1611 55%, #0e0b07 100%);
-}
-.page-wrap .kicker { max-width: none; }
-.page-wrap .big { font-size: clamp(38px, 9vw, 84px); }
-.page-wrap .sub { max-width: 44ch; }
-.handle-row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
-.handle-row input {
-  font-family: 'JetBrains Mono', monospace; font-size: 15px; padding: 12px 14px;
-  background: rgba(255,255,255,0.07); color: var(--paper);
-  border: 2px solid rgba(244,237,224,0.5); border-radius: 2px; min-width: 220px; outline: none;
-}
-.handle-row input:focus { border-color: var(--paper); }
-.cmds {
-  margin-top: 22px; text-align: left; font-family: 'JetBrains Mono', monospace; font-size: 13px;
-  background: rgba(0,0,0,0.35); border: 1px dashed rgba(244,237,224,0.35);
-  padding: 16px 20px; border-radius: 4px; line-height: 2; user-select: text; -webkit-user-select: text;
-}
-.cmds .c { color: #f0cd54; }
-.cmds .d { opacity: 0.55; }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Jersey+10&display=swap" />
+<link rel="icon" type="image/png" href="/img/favicon.png" />
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
+<link rel="stylesheet" href="/site.css" />
 <link rel="stylesheet" href="/nav.css" />
+<style>
+  /* the page */
+  #top { padding: clamp(32px, 5vw, 64px) 0 350px; }
+  #top .lead { font-size: 20px; max-width: 36em; }
+  #top .clawd { position: absolute; bottom: -34px; right: max(20px, calc(50% - 600px)); }
+  .find { margin-top: 26px; max-width: 460px; }
+  .find label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .find div { display: flex; gap: 6px; }
+  .find input { flex: 1; height: 48px; border: 0; border-radius: 0; background: var(--paper); color: var(--ink); font: 500 17px var(--body); padding: 0 14px; }
+  .find input:focus-visible { outline-offset: -4px; }
+  .find p { margin-top: 10px; font-size: 17px; }
+  .make { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 40px clamp(32px, 5vw, 80px); align-items: start; }
+  .make h3 { margin: 40px 0 12px; } .make .btn, .make button { margin-top: 20px; } .make .block button { margin: 8px; }
+  .make small { display: block; margin-top: 12px; font-size: 15px; max-width: 58ch; } #cmd .block { margin-top: 20px; }
+  .make figure { margin: 0; } .make figure img { width: 100%; image-rendering: pixelated; } .make figcaption { margin-top: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; margin-top: 36px; color: var(--ink); }
+  .two > div { padding: clamp(22px, 3vw, 40px); background: var(--foam); } .two > div + div { background: var(--sand); }
+  .two ul { margin: 16px 0 0; padding: 0; list-style: none; } .two li { padding: 9px 0; border-top: 2px solid rgb(14 42 56 / .14); }
+  @media (max-width: 960px) { .make { grid-template-columns: minmax(0, 1fr); } #top { padding-bottom: 344px; } #top .clawd { --s: 2.2; right: 50%; transform: translateX(50%); bottom: -36px; } }
+  @media (max-width: 600px) { .two, .make .block { grid-template-columns: minmax(0, 1fr); } #top h1 { max-width: 4.9em; } .make .block pre { font-size: 13px; padding: 14px 12px 4px; } .make .block button { justify-self: start; margin: 8px 12px 12px; } }
+
+  /* the story */
+  #story { display: none; position: fixed; inset: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .play body { overflow: hidden; } .play :is(.site-nav, .land, footer) { display: none; } .play #story { display: block; }
+  .hud { padding-top: max(14px, env(safe-area-inset-top)); }
+  .bars { display: flex; gap: 4px; }
+  .bars i { flex: 1; height: 8px; position: relative; }
+  .bars i::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: .25; }
+  .bars i::after { content: ""; position: absolute; inset: 0; background: currentColor; transform: scaleX(0); transform-origin: 0 0; }
+  .bars .done::after, .bars .last::after { transform: none; }
+  @media (prefers-reduced-motion: no-preference) { .bars .now::after { animation: fill var(--ms) linear forwards; } }
+  .held .bars .now::after { animation-play-state: paused; }
+  @keyframes fill { to { transform: none; } }
+  .ctl { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+  .ctl a { display: flex; align-items: center; gap: 10px; margin-right: auto; font: 400 28px/1 var(--disp); text-decoration: none; min-height: 44px; padding: 0 14px; background: var(--paper); color: var(--ink); } .ctl a svg { width: 33px; }
+  .ctl button { width: 44px; padding: 0; } .ctl button svg { width: 18px; } .ctl [aria-disabled=true] { opacity: .4; }
+  .night .ctl button, .night .acts :is(button, .btn):not(.go) { background: var(--paper); color: var(--ink); }
+  .night .ctl button:focus-visible, .night .acts :focus-visible { outline-color: var(--blurple); }
+  #slide { position: relative; padding-top: clamp(20px, 7vh, 84px); }
+  #slide > * { animation: in .35s steps(5) backwards; } #slide > :nth-child(2) { animation-delay: .08s; } #slide > :nth-child(n+3) { animation-delay: .16s; }
+  @keyframes in { from { opacity: 0; transform: translateY(20px); } }
+  .num { display: block; font: 400 clamp(120px, min(19vw, 34vh), 300px)/.78 var(--disp); }
+  .fit { font-size: min(clamp(120px, min(19vw, 34vh), 300px), calc((100vw - 48px) / var(--n) / .47)); line-height: .9; overflow-wrap: anywhere; }
+  #slide h1 { max-width: 11em; } #slide h2 { margin-top: 14px; }
+  #slide p { font-size: clamp(18px, 1.6vw, 22px); font-weight: 500; margin-top: 14px; max-width: 26em; }
+  .run { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 22px; max-width: 760px; } .run i { width: var(--d); height: var(--d); background: currentColor; }
+  .langs { display: grid; gap: 10px; margin-top: 26px; max-width: 640px; font-weight: 600; font-size: 18px; }
+  .langs div { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 14px; align-items: center; }
+  .langs span { display: flex; align-items: center; gap: 12px; } .langs i { height: 20px; width: var(--w); background: currentColor; min-width: 4px; } .langs b { font: 400 28px/1 var(--disp); }
+  .cols { position: fixed; left: max(20px, calc(50% - 620px)); bottom: 120px; width: 44vw; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 132px); gap: 10px; align-items: end; text-align: center; color: var(--ink); }
+  .cols b { display: block; width: fit-content; max-width: 100%; margin: 0 auto 8px; background: var(--paper); padding: 4px 9px; font-size: 15px; line-height: 1.2; }
+  .cols span { display: block; height: calc(var(--h) * 1px + 54px); background: #dcb062; border-top: 8px solid #f0cd87; padding-top: 8px; font: 400 40px/.9 var(--disp); }
+  #crab { position: absolute; --s: 3.2; left: 47%; bottom: -10px; }
+  .fin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; }
+  .card { background: var(--paper); color: var(--ink); padding: clamp(18px, 2.4vw, 28px); width: min(560px, 100%); }
+  .cap { display: flex; align-items: center; gap: 16px; } .cap > span { flex: none; width: 64px; } .cap :is(img, svg) { width: 64px; display: block; }
+  #slide .cap h1 { font-size: clamp(38px, 4.4vw, 56px); overflow-wrap: anywhere; }
+  .card dl { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 18px 20px; margin: 22px 0 0; }
+  .card div:not(.cap) { display: flex; flex-direction: column-reverse; } .card dt { font-size: 15px; color: #3f5a66; } .card dd { margin: 0; font: 400 38px/1 var(--disp); overflow-wrap: anywhere; }
+  #slide .card p { font-size: 14px; font-weight: 400; color: #3f5a66; margin-top: 18px; max-width: none; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; width: max-content; max-width: 100%; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 860px) {
+    #crab { --s: 2.3; left: -30px; bottom: -26px; }
+    .langs div { grid-template-columns: 5.6em minmax(0, 1fr); }
+    .card dl { grid-template-columns: 1fr 1fr; gap: 8px 20px; margin-top: 12px; } .card dd { font-size: 34px; } .acts .btn { padding: 10px 13px; font-size: 15px; } .cap > span, .cap :is(img, svg) { width: 52px; }
+    #slide.recap { padding-top: 14px; max-height: calc(100% - 84px); overflow-y: auto; } #slide:is(.recap, .stand) + #crab { display: none; }
+    .cols { width: auto; right: 20px; bottom: 90px; gap: 6px; } .cols b { font-size: 14px; padding: 4px 6px; } .cols span { font-size: 34px; }
+  }
+</style>
+<script>if (/^\/wrapped\/[^/]/.test(location.pathname) || /[?&]h=./.test(location.search)) document.documentElement.className = 'play';</script>
 </head>
 <body>
 <!-- site-nav -->
-<nav class="site-nav sn-overlay" aria-label="Site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
     <a class="sn-brand" href="/"><svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
     <div class="sn-links">
@@ -213,456 +115,185 @@ body.page { overflow: auto; user-select: text; -webkit-user-select: text; }
   </div>
 </nav>
 <!-- /site-nav -->
-<div id="app"><div class="boot">building the year<span class="dots"></span></div></div>
+
+<div id="story" class="scene">
+  <div class="hud in">
+    <div class="bars" id="bars" aria-hidden="true"></div>
+    <div class="ctl"><a class="px" href="/" id="home">claude-rpc</a><button id="back" aria-label="Back"></button><button id="hold" aria-label="Pause"></button><button id="next" aria-label="Next"></button></div>
+  </div>
+  <main id="slide" class="in"><h2 role="status">Loading…</h2></main>
+  <div class="clawd" id="crab" data-s="work"></div>
+  <p class="vh" id="say" aria-live="polite"></p>
+</div>
+
+<div class="land">
+<header class="scene" id="top"><div class="in">
+  <h1 id="title">Your year with Claude Code</h1>
+  <p class="lead" id="lead">Your hours, streak, tokens and busiest hour, told as one day at the beach. Publish it, then share the link.</p>
+  <form class="find" id="find"><label for="h">Watch someone’s year</label><div><input id="h" placeholder="Name on the leaderboard" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="px">Watch</button></div><p>Or see <a href="/wrapped/rar-file">rar-file’s year</a>.</p></form>
+</div><div class="clawd" id="big" data-s="work"></div></header>
+
+<main>
+<section class="band b1"><div class="in make">
+  <div>
+    <h2>Make yours</h2>
+    <div id="cmd">
+      <p class="lead">Sign in with GitHub and you get one command. It installs claude-rpc, verifies your profile and publishes your year.</p>
+      <a class="btn go" id="login" href="#">Sign in with GitHub</a>
+      <small>It only asks GitHub who you are, and gets no access to your repos. The command publishes without asking again.</small>
+    </div>
+    <h3>Without signing in</h3>
+    <div class="block"><pre>npx claude-rpc@latest setup
+claude-rpc profile set --handle your-name
+claude-rpc profile on
+claude-rpc profile publish
+claude-rpc wrapped --publish</pre><button>Copy</button></div>
+    <small>Change <code>your-name</code> first. The last line shows you everything and asks before it sends. Wrapped doesn’t update by itself, so run that line again for fresh numbers.</small>
+    <h3>Just for you</h3>
+    <div class="block"><pre>claude-rpc wrapped</pre><button>Copy</button></div>
+    <small>Plays your year on your own computer. Nothing is sent.</small>
+  </div>
+  <figure><img src="/preview/wrapped/rar-file.gif" width="800" height="420" alt="A crab asleep on a beach at night, next to rar-file’s hours, prompts and streak for the year"><figcaption>What people see when you paste your link in Discord.</figcaption></figure>
+</div></section>
+<section class="band b3"><div class="in">
+  <h2>What gets published</h2>
+  <div class="two">
+    <div><h3>Sent</h3><ul><li>Hours, sessions, prompts, tokens and estimated cost</li><li>Streaks, active days, busiest day and busiest hour</li><li>Lines added and removed, and how often you shipped</li><li>Session lengths, compactions and time spent by subagents</li><li>Top languages, models and tools</li><li>Names of your top five projects, and of the file you edit most</li><li>An anonymous ID, so your computers add up</li></ul></div>
+    <div><h3>Not sent</h3><ul><li>Your prompts and Claude’s replies</li><li>Your code</li><li>Folder paths</li><li>Names of projects you’ve hidden</li></ul></div>
+  </div>
+</div></section>
+</main>
+</div>
+
+<!-- site-footer -->
+<footer><div class="in">
+  <a href="/docs">Docs</a>
+  <a href="/examples">Cards</a>
+  <a href="/link">Link a computer</a>
+  <a href="https://github.com/rar-file/claude-rpc/releases">Releases</a>
+  <a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Security</a>
+  <a href="/discord?s=site">Discord</a>
+  <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
+  <p>Free and open source, by rar-file. Not made by Anthropic or Discord. The crab drawings are edited from <a href="https://github.com/rullerzhou-afk/clawd-on-desk">Clawd on Desk</a> by rullerzhou-afk, and Clawd is Anthropic’s character.</p>
+</div></footer>
+<!-- /site-footer -->
+
+<script src="/site.js"></script>
 <script>
-(() => {
-  'use strict';
-  const app = document.getElementById('app');
+{
+  const $ = (i) => document.getElementById(i), SITE = 'https://claude-rpc.com';
+  const at = location.pathname.match(/^\/wrapped\/([^/]+)/), query = new URLSearchParams(location.search);
+  const handle = decodeURIComponent(at ? at[1] : query.get('h') || '').trim().toLowerCase();
+  const asked = /^\d{4}$/.test(query.get('year') || '') ? `&year=${query.get('year')}` : '';
+  const phone = innerWidth < 860, many = (n, one) => `${count(n)} ${one}${Math.round(n) === 1 ? '' : 's'}`;
+  const big = (n) => n < 1e6 ? count(n) : short(n);
+  const hours = (ms) => { const h = ms / 36e5; return h < 1 ? [Math.round(h * 60), 'minute'] : [h < 10 ? +h.toFixed(1) : Math.round(h), 'hour']; };
+  const span = (ms) => { const [n, unit] = hours(ms); return `${n.toLocaleString('en')} ${unit}${n === 1 ? '' : 's'}`; };
+  const clock = (h) => String(h).padStart(2, '0') + ':00';
 
-  // Web wiring — buildSlides/mount below are the LOCAL wrapped client
-  // (src/server/assets/wrapped.client.js) verbatim, save for pronouns and
-  // where the finale buttons point. The web page only changes where the data
-  // comes from (the worker's published payload) via the adapter at the boot.
-  const WORKER = localStorage.getItem('crpcWorkerOverride') || 'https://claude-rpc-totals.claude-rpc.workers.dev';
-  const SITE = 'https://claude-rpc.com';
-
-  // /wrapped/<handle> (vercel rewrite) or ?h=<handle> fallback.
-  const m = location.pathname.match(/^\/wrapped\/([^/]+)\/?$/);
-  const HANDLE = decodeURIComponent(m ? m[1] : (new URLSearchParams(location.search).get('h') || '')).trim().toLowerCase();
-  const YEAR_PARAM = new URLSearchParams(location.search).get('year') || '';
-
-  // GitHub login return — /auth/callback 302s back here with the session in
-  // the URL fragment (same contract as /link). Store + strip.
-  {
-    const fm = location.hash.match(/#token=([^&]+)&gh=([^&]+)/);
-    if (fm) {
+  // ── the page: find someone, or make your own ──────────────────────────
+  function page(state = 'work') {
+    document.documentElement.className = '';
+    beach($('top'), { state, castle: phone ? 0 : .5, sun: phone ? .88 : .84 }); $('big').dataset.s = state;
+    $('find').addEventListener('submit', (e) => { e.preventDefault(); const h = $('h').value.trim().toLowerCase().replace(/^@/, ''); if (h) location.href = '/wrapped/' + encodeURIComponent(h); });
+    $('login').href = `${WORKER}/auth/login?return=/wrapped`;
+    const token = session(); if (!token) return;
+    const signedOut = $('cmd').innerHTML, who = localStorage.getItem('crpcGh');
+    $('cmd').innerHTML = `<p class="lead">You’re signed in${who ? ` as @${esc(who)}` : ''}. This makes one command that installs claude-rpc, verifies your profile and publishes your year.</p><button class="btn go" id="mint">Make my command</button><small id="why">The command publishes without asking again.</small>`;
+    $('mint').addEventListener('click', async () => {
+      $('mint').disabled = true;
       try {
-        localStorage.setItem('crpcTok', decodeURIComponent(fm[1]));
-        localStorage.setItem('crpcGh', decodeURIComponent(fm[2]));
-      } catch { /* storage blocked — the one-liner block just stays logged-out */ }
-      history.replaceState(null, '', location.pathname + location.search);
-    }
-  }
-  const TOK = localStorage.getItem('crpcTok') || '';
-  const GH = localStorage.getItem('crpcGh') || '';
-
-  // ── format helpers ───────────────────────────────────────────
-  // Same output as src/fmt.js fmtNum: 999, 1.5k, 1.50M, 5.26T, so a total
-  // reads the same here as on every other page.
-  const fmtNum = (n) => {
-    n = +n || 0;
-    if (!n) return '0';
-    const neg = n < 0 ? '-' : '';
-    const v = Math.abs(n);
-    if (v < 1000) return neg + Math.round(v);
-    for (const [suf, div, prec] of [['k', 1e3, 1], ['M', 1e6, 2], ['B', 1e9, 2], ['T', 1e12, 2]]) {
-      const s = (v / div).toFixed(prec);
-      if (Number(s) < 1000) return neg + s + suf;
-    }
-    return neg + (v / 1e12).toFixed(2) + 'T';
-  };
-  const fmtHours = (ms) => { const h = (ms || 0) / 3.6e6; return h < 1 ? Math.round(h * 60) + 'm' : h < 10 ? h.toFixed(1) + 'h' : Math.round(h) + 'h'; };
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const GIF = '/img/clawd/';
-
-  // anim-stagger style helper
-  let _i = 0; const A = (extra) => `style="--i:${_i++}${extra ? ';' + extra : ''}"`;
-
-  let _shareText = '';   // built in the finale slide, consumed by wireFinale
-  let _shareUrl = SITE + '/wrapped';
-  let _posterUrl = '';
-
-  // ── build the story slides from the wrapped payload ──────────
-  function buildSlides(d) {
-    const out = [];
-    const hours = (d.activeMs || 0) / 3.6e6;
-    const perDay = d.prompts / Math.max(1, d.daysSinceFirst);
-    const pad2 = (h) => String(h).padStart(2, '0');
-
-    const year = d.year;
-    const S = (cls, body, dur, wm) => { _i = 0; out.push({ cls, html: (wm != null && wm !== '' ? `<div class="wm">${esc(wm)}</div>` : '') + body, dur: dur || 5200 }); };
-
-    // 1. intro
-    S('ink', `
-      <img class="gif anim" ${A()} src="${GIF}clawd-working-building.gif" alt="" />
-      <div class="kicker anim" ${A()}>claude-rpc presents</div>
-      <div class="big anim" ${A()}>${esc(d.who)}'s Year<br/>on Claude Code</div>
-      <div class="sub anim" ${A()}>${esc(d.daysSinceFirst)} days in the making · tap →</div>`, 4200, year);
-
-    // 2. hours
-    S('rust', `
-      <div class="kicker anim" ${A()}>${esc(d.who)} spent</div>
-      <div class="huge anim" ${A()}><span data-count="${hours}" data-fmt="1dp">0</span></div>
-      <div class="unit anim" ${A()}>hours with Claude</div>
-      <div class="sub anim" ${A()}>across ${fmtNum(d.sessions)} sessions${d.bestDay ? ` · the biggest day was ${fmtHours(d.bestDay.hours * 3.6e6)}` : ''}</div>`);
-
-    // 3. sessions + streak
-    S('gold', `
-      <div class="kicker anim" ${A()}>and opened</div>
-      <div class="huge anim" ${A()}><span data-count="${d.sessions}" data-fmt="num">0</span></div>
-      <div class="unit anim" ${A()}>sessions</div>
-      <div class="sub anim" ${A()}>longest streak: <b>${d.longestStreak} days</b> in a row${d.streak ? ` · ${d.streak} going at publish` : ''}</div>`);
-
-    // 4. prompts
-    S('grass', `
-      <div class="kicker anim" ${A()}>asking</div>
-      <div class="huge anim" ${A()}><span data-count="${d.prompts}" data-fmt="num">0</span></div>
-      <div class="unit anim" ${A()}>prompts</div>
-      <div class="sub anim" ${A()}>that's about <b>${perDay < 10 ? perDay.toFixed(1) : Math.round(perDay)}</b> a day, every day</div>`);
-
-    // 5. tokens
-    S('blurple', `
-      <div class="kicker anim" ${A()}>moving</div>
-      <div class="huge anim" ${A()}><span data-count="${d.tokens}" data-fmt="num">0</span></div>
-      <div class="unit anim" ${A()}>tokens</div>
-      <div class="sub anim" ${A()}>${d.cachePct}% reused from cache. Claude has a good memory</div>`);
-
-    // 6. top language
-    if (d.topLanguage) S('plum', `
-      <div class="kicker anim" ${A()}>mostly speaking</div>
-      <div class="anim" ${A()}><span class="tapebadge pop">${esc(d.topLanguage.name)}</span></div>
-      <div class="sub anim" ${A()}>${d.topLanguage.edits ? fmtNum(d.topLanguage.edits) + ' edits · ' : ''}the number-one language</div>`);
-
-    // 7. hotspot file
-    if (d.hotspot) {
-      const age = d.hotspot.daysSinceLastEdit == null ? '' : d.hotspot.daysSinceLastEdit === 0 ? ' · still warm today' : ` · last touched ${d.hotspot.daysSinceLastEdit}d ago`;
-      S('ink', `
-        <div class="kicker anim" ${A()}>always coming back to</div>
-        <div class="big anim" ${A("font-family:'JetBrains Mono',monospace;font-size:clamp(30px,9vw,68px)")}>${esc(d.hotspot.name)}</div>
-        <div class="sub anim" ${A()}>${fmtNum(d.hotspot.count)} edits${age}</div>`);
-    }
-
-    // 8. peak time
-    if (d.peakWeekday && d.peakHour != null) S('rust', `
-      <div class="kicker anim" ${A()}>in the zone on</div>
-      <div class="big anim" ${A()}>${esc(d.peakWeekday.name)}s</div>
-      <div class="unit anim" ${A()}>around ${pad2(d.peakHour)}:00</div>
-      <div class="sub anim" ${A()}>the most productive window</div>`);
-
-    // 9. model split
-    if (d.modelSplit && d.modelSplit.length) {
-      // The rows are built before the slide markup, so stagger slot 0 is
-      // reserved for the kicker that sits above them.
-      const kicker = A();
-      const rows = d.modelSplit.filter((mm) => mm.costPct > 0).map((mm) => {
-        const pct = Math.round(mm.costPct * 100);
-        return `<div class="msrow anim" ${A()}><span class="lbl">${esc(mm.model)}</span><span class="mstrack"><span class="msfill" style="--w:${pct}%"></span></span><span class="pct">${pct}%</span></div>`;
-      }).join('');
-      S('paper', `
-        <div class="kicker anim" ${kicker}>the models, by spend</div>
-        <div class="msplit">${rows}</div>
-        <div class="sub anim" ${A()}><span style="opacity:.7">${esc((d.modelSplit[0] || {}).model || '')} did most of the heavy lifting</span></div>`);
-    }
-
-    // 10. lines
-    if (d.linesAdded) S('grass', `
-      <div class="kicker anim" ${A()}>together they wrote</div>
-      <div class="huge anim" ${A()}><span data-count="${d.linesAdded}" data-fmt="num">0</span></div>
-      <div class="unit anim" ${A()}>lines of code</div>
-      <div class="sub anim" ${A()}>${d.linesNet >= 0 ? '+' : '−'}${fmtNum(Math.abs(d.linesNet))} net after the dust settled</div>`);
-
-    // 11. finale summary
-    const cell = (k, v, cls) => `<div><div class="cellk">${k}</div><div class="cellv ${cls || ''}">${v}</div></div>`;
-    _shareText = `${d.who}'s year on Claude Code: ${fmtHours(d.activeMs)} across ${fmtNum(d.sessions)} sessions · `
-      + `${fmtNum(d.prompts)} prompts · ${fmtNum(d.tokens)} tokens · ${(d.longestStreak || 0)}d best streak.\n\n${_shareUrl}`;
-    S('ink', `
-      <div class="summary">
-        <div class="card pop" style="--i:0">
-          <h2>${esc(d.who)}'s Year on Claude Code</h2>
-          <div class="meta">@${esc(d.handle)} · ${esc(String(year))}${d.verified ? ' · verified ✓' : ''}</div>
-          <div class="grid">
-            ${cell('Time', fmtHours(d.activeMs), 'rust')}
-            ${cell('Sessions', fmtNum(d.sessions))}
-            ${cell('Prompts', fmtNum(d.prompts))}
-            ${cell('Tokens', fmtNum(d.tokens))}
-            ${cell('Streak', (d.longestStreak || 0) + 'd')}
-            ${cell('Top lang', d.topLanguage ? esc(d.topLanguage.name) : '—')}
-            ${cell('Lines', (d.linesNet >= 0 ? '+' : '−') + fmtNum(Math.abs(d.linesNet)), 'grass')}
-            ${cell('Hotspot', d.hotspot ? esc(d.hotspot.name) : '—')}
-          </div>
-          <div class="foot">made with claude-rpc · claude-rpc.com/wrapped</div>
-        </div>
-        <div class="actions">
-          <button class="btn primary" id="w-replay">↺ replay</button>
-          <a class="btn" id="w-poster" href="${_posterUrl}" target="_blank" rel="noopener">card ↗</a>
-          <button class="btn" id="w-share">share ↗</button>
-        </div>
-      </div>
-      <div class="hint">screenshot the card, or tap share to spread the wrapped</div>`, 9_000_000); // last slide: effectively no auto-advance
-
-    return out;
-  }
-
-  // ── story engine ─────────────────────────────────────────────
-  function mount(slides) {
-    _i = 0;
-    const bars = slides.map(() => `<div class="bar"><i></i></div>`).join('');
-    const slideEls = slides.map((s) => `<section class="slide ${s.cls}">${s.html}</section>`).join('');
-    app.innerHTML = `<div class="story" id="story">
-      <div class="bars">${bars}</div>
-      <div class="brandtag">claude wrapped</div>
-      ${slideEls}
-      <div class="tap left" id="tapL"></div>
-      <div class="tap right" id="tapR"></div>
-      <div class="hint" id="navhint">← →  ·  space to pause</div>
-    </div>`;
-
-    const story = document.getElementById('story');
-    const barEls = [...story.querySelectorAll('.bar')];
-    const els = [...story.querySelectorAll('.slide')];
-    let idx = -1, timer = null, paused = false;
-
-    // Giant faded background number/word per slide — derived from its headline
-    // stat. Slides that already carry a .wm (e.g. the intro's year) are skipped.
-    els.forEach((s) => {
-      if (s.querySelector('.wm')) return;
-      const cnt = s.querySelector('[data-count]');
-      const big = s.querySelector('.big, .tapebadge');
-      let wm = '';
-      if (cnt) {
-        const t = parseFloat(cnt.dataset.count) || 0;
-        wm = (cnt.dataset.fmt === 'num') ? fmtNum(t) : String(Math.round(t));
-      } else if (big) {
-        wm = (big.textContent || '').trim().split('\n')[0].split(/\s+/)[0];
-      }
-      if (wm) { const w = document.createElement('div'); w.className = 'wm'; w.textContent = wm; s.prepend(w); }
+        const r = await fetch(WORKER + '/pair/start', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' });
+        if (r.status === 401) { localStorage.removeItem('crpcTok'); localStorage.removeItem('crpcGh'); $('cmd').innerHTML = signedOut; $('login').focus(); return; }
+        if (!r.ok) throw new Error(r.status);
+        const { code, expiresInSec } = await r.json(), line = `npx claude-rpc@latest setup --link ${code} --wrapped`;
+        $('cmd').innerHTML = `<p class="lead">Paste this in your terminal. Your year is then at <a href="/wrapped/${encodeURIComponent((who || '').toLowerCase())}">your Wrapped page</a>.</p><div class="block"><pre>${esc(line)}</pre><button id="cp">Copy</button></div><small>The code lasts ${Math.round((expiresInSec || 600) / 60)} minutes. The command publishes without asking again.</small>`;
+        $('cp').addEventListener('click', () => copy($('cp'), line)); $('cp').focus();
+      } catch { $('mint').disabled = false; $('why').textContent = 'That didn’t work. Try again in a minute.'; }
     });
+  }
+  // Nothing to play: night falls and the crab goes to sleep.
+  const none = (title, line) => { $('title').textContent = title; $('lead').textContent = line; document.title = title + ' · claude-rpc'; page('idle'); };
 
-    function runCountups(slide) {
-      slide.querySelectorAll('[data-count]').forEach((node) => {
-        const target = parseFloat(node.dataset.count) || 0, fmt = node.dataset.fmt || 'int';
-        const dur = 1300, t0 = performance.now();
-        const val = (v) => fmt === 'num' ? fmtNum(v) : fmt === '1dp' ? (v < 10 ? v.toFixed(1) : String(Math.round(v))) : String(Math.round(v));
-        function tick(t) {
-          const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-          node.textContent = val(target * e);
-          if (p < 1) requestAnimationFrame(tick); else node.textContent = val(target);
-        }
-        requestAnimationFrame(tick);
-      });
-    }
+  // ── the story: a year as one day, morning to night ────────────────────
+  function tell(data) {
+    const w = data.wrapped, name = data.displayName || data.handle, who = esc(name), year = data.year, list = (v) => Array.isArray(v) ? v : [];
+    const url = `${SITE}/wrapped/${encodeURIComponent(data.handle)}`, slides = [], add = (crab, body, more) => slides.push({ crab, body, ms: 5500, ...more });
+    const num = (n) => `<b class="num" data-n="${n}">${big(n)}</b>`;
 
-    function go(i) {
-      if (i < 0 || i >= slides.length) return;
-      idx = i; paused = false; story.classList.remove('paused');
-      els.forEach((s, k) => s.classList.toggle('active', k === i));
-      barEls.forEach((b, k) => { b.classList.remove('active', 'done'); if (k < i) b.classList.add('done'); });
-      const ab = barEls[i];
-      ab.style.setProperty('--dur', (slides[i].dur || 5200) + 'ms');
-      void ab.offsetWidth; // reflow → restart fill animation
-      ab.classList.add('active');
-      // The finale carries its own "screenshot to share" hint — hide the
-      // nav hint there so the two don't stack at the bottom edge.
-      const nh = document.getElementById('navhint');
-      if (nh) nh.style.visibility = (i === slides.length - 1) ? 'hidden' : 'visible';
-      setTimeout(() => { if (idx === i) runCountups(els[i]); }, 220);
-      clearTimeout(timer);
-      if (i < slides.length - 1) timer = setTimeout(() => { if (!paused) go(idx + 1); }, slides[i].dur || 5200);
-      if (i === slides.length - 1) wireFinale();
+    const days = w.daysActive || 0;
+    add('work', `<h1>${who}’s ${year} with Claude Code</h1><p>${days > 1 ? `${count(days)} active days, told as one day at the beach.` : 'Told as one day at the beach.'}</p>`, { ms: 4500 });
+    if (w.activeMs) { const [n, unit] = hours(w.activeMs); add('work', `${n < 10 ? `<b class="num">${n}</b>` : num(n)}<h2>${unit}${n === 1 ? '' : 's'} with Claude Code</h2><p>Across ${many(w.sessions, 'session')}.${w.peakDay?.date ? ` The longest day was ${dayName(w.peakDay.date)}, at ${span(w.peakDay.activeMs)}.` : ''}</p>`); }
+    if (w.streakBest > 1) add('work', `${num(w.streakBest)}<h2>days in a row</h2><p>The longest streak.</p>${w.streakBest <= 100 ? `<div class="run" style="--d:${w.streakBest > 36 ? 10 : phone ? 16 : 20}px">${'<i></i>'.repeat(w.streakBest)}</div>` : ''}`);
+    if (w.prompts) add('think', `${num(w.prompts)}<h2>prompt${w.prompts === 1 ? '' : 's'}</h2>${days > 1 ? `<p>About ${count(w.prompts / days)} for each active day.</p>` : ''}`);
+    // A novel is taken as 90,000 words, about 120,000 tokens.
+    if (w.tokens) { const novels = +(w.tokens / 12e4).toPrecision(2); add('think', `${num(w.tokens)}<h2>tokens</h2><p>${novels >= 2 ? `As text, that would fill about ${big(novels)} novels. ` : ''}${w.cachePct ? `${w.cachePct > 99 ? 'More than 99' : w.cachePct}% of it was cached context.` : ''}</p>`); }
+    const langs = list(w.topLanguages).map((l) => typeof l === 'string' ? { name: l } : l).filter((l) => l.name);
+    if (langs.length) add('think', `<h1>Mostly ${esc(langs[0].name)}</h1><div class="langs">${langs.filter((l) => l.edits).map((l) => `<div>${esc(l.name)}<span><i style="--w:${(l.edits / langs[0].edits * 72).toFixed(1)}%"></i><b>${big(l.edits)}</b></span></div>`).join('')}</div>${langs[0].edits ? '<p>Edits in each language, all time.</p>' : ''}`);
+    if (w.hotspot?.name) add('think', `<b class="num fit" style="--n:${w.hotspot.name.length}">${esc(w.hotspot.name)}</b><h2>${many(w.hotspot.count, 'edit')}</h2><p>No other file was edited as much, all time.</p>`);
+    const models = list(w.topModels).filter((m) => m.pct > 0);
+    if (models.length) {
+      // Only the top four are published, and older versions sent none, so what's missing gets its own column.
+      const rest = 100 - models.reduce((a, m) => a + m.pct, 0), cols = rest > 2 ? [...models, { name: 'Other', pct: rest }] : models;
+      add('work', `<h1>${models[0].pct >= 50 ? `Mostly ${esc(models[0].name)}` : 'A mix of models'}</h1><p>Share of the estimated cost.</p><div class="cols">${cols.map((m) => `<div><b>${esc(m.name)}</b><span style="--h:${m.pct * (phone ? 2.2 : 2.4)}">${m.pct}%</span></div>`).join('')}</div>`, { cls: 'stand' });
     }
-    const next = () => go(Math.min(idx + 1, slides.length - 1));
-    const prev = () => go(Math.max(idx - 1, 0));
-    function pauseToggle() {
-      paused = !paused; story.classList.toggle('paused', paused);
-      if (paused) clearTimeout(timer);
-      else if (idx < slides.length - 1) timer = setTimeout(() => go(idx + 1), slides[idx].dur || 5200);
-    }
+    if (w.linesAdded) add('work', `${num(w.linesAdded)}<h2>lines added</h2>${w.linesRemoved ? `<p>And ${big(w.linesRemoved)} removed.</p>` : ''}`);
+    // The sky here is the real one for that hour.
+    if (w.peakWeekday?.name) { const h = w.peakHour || 0; add('think', `<b class="num">${clock(h)}</b><h2>the busiest hour</h2><p>${esc(w.peakWeekday.name)} is the busiest day of the week.</p>`, { sky: h < 6 || h > 20 ? 'idle' : h < 16 ? 'work' : h < 19 ? 'think' : 'wait' }); }
+    const cells = [['Hours', w.activeMs && count(w.activeMs / 36e5)], ['Sessions', w.sessions && big(w.sessions)], ['Prompts', w.prompts && big(w.prompts)], ['Tokens', w.tokens && short(w.tokens)], ['Longest streak', w.streakBest && many(w.streakBest, 'day')], ['Lines added', w.linesAdded && big(w.linesAdded)], ['Top language', langs[0] && esc(langs[0].name)], ['Busiest hour', w.peakWeekday?.name && clock(w.peakHour || 0)]];
+    const text = `${name}’s ${year} with Claude Code: ${span(w.activeMs || 0)}, ${many(w.prompts || 0, 'prompt')}, ${short(w.tokens)} tokens`;
+    add('idle', `<div class="fin"><div class="card px"><div class="cap"><span>${face(data)}</span><h1>${who}’s ${year}</h1></div><dl>${cells.filter((c) => c[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p>${data.publishedAt ? `Published ${new Date(data.publishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. ` : ''}Streak, language and busiest hour are all time.</p></div><div class="acts"><button class="btn" id="link">Copy link</button><a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(`${text}\n${url}`)}" target="_blank" rel="noopener">Post on X</a><a class="btn" href="/preview/wrapped/${encodeURIComponent(data.handle)}.gif?year=${year}" download="${esc(data.handle)}-${year}.gif">Save as GIF</a><button class="btn" id="again">Play again</button><a class="btn go" href="/wrapped">Make yours</a></div></div>`, { cls: 'recap', sky: 'idle' });
 
-    document.getElementById('tapL').onclick = prev;
-    document.getElementById('tapR').onclick = next;
+    const story = $('story'), last = slides.length - 1, icon = (d) => `<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+    const PLAY = icon('M1 0h1v7H1zM2 1h1v5H2zM3 2h1v3H3zM4 3h1v1H4z'), HOLD = icon('M1 0h2v7H1zM4 0h2v7H4z');
+    $('back').innerHTML = icon('M1 0h1v7H1zM5 0h1v7H5zM4 1h1v5H4zM3 2h1v3H3zM2 3h1v1H2z'); $('next').innerHTML = icon('M1 0h1v7H1zM2 1h1v5H2zM3 2h1v3H3zM4 3h1v1H4zM5 0h1v7H5z');
+    $('home').innerHTML = crab() + 'claude-rpc'; $('hold').hidden = still; $('hold').innerHTML = HOLD;
+    const sky = beach(story, { castle: phone ? .76 : .86, sun: phone ? .86 : .7, px: phone ? 4 : 5, sand: phone ? 40 : 42, sea: phone ? 24 : 30, built: 0, arc: true });
+    // Fetched up front, so the crab never blinks out between slides.
+    if (!still) for (const g of ['build', 'type', 'sleep']) new Image().src = `/img/beach/clawd-${g}.gif`;
+
+    let now = 0, run = 0;
+    const go = (i) => {
+      now = Math.max(0, Math.min(last, i)); const s = slides[now], k = now / last, sk = s.sky || (k < .3 ? 'work' : k < .65 ? 'think' : 'wait');
+      $('slide').className = `in ${s.cls || ''}`; $('slide').innerHTML = s.body; $('slide').scrollTop = 0; $('crab').dataset.s = s.crab;
+      sky(sk, k); story.classList.toggle('night', sk === 'idle');
+      $('bars').innerHTML = slides.map((x, j) => `<i class="${j < now ? 'done' : j > now ? '' : now === last ? 'last' : 'now'}" style="--ms:${x.ms}ms"></i>`).join('');
+      $('back').setAttribute('aria-disabled', now === 0); $('next').setAttribute('aria-disabled', now === last); $('hold').setAttribute('aria-disabled', now === last);
+      $('say').textContent = now === last ? `${text}.` : [...$('slide').children].map((e) => e.innerText).join(' ');
+      cancelAnimationFrame(run);
+      const n = $('slide').querySelector('[data-n]');
+      if (n && !still) { const to = +n.dataset.n, t0 = performance.now(); const step = (t) => { const p = Math.min(1, Math.max(0, t - t0) / 900); n.textContent = big(to * (1 - (1 - p) ** 3)); if (p < 1) run = requestAnimationFrame(step); }; run = requestAnimationFrame(step); }
+      $('link')?.addEventListener('click', () => copy($('link'), url)); $('again')?.addEventListener('click', () => { hold(false); go(0); $('next').focus(); });
+    };
+    const hold = (on) => { story.classList.toggle('held', on); $('hold').innerHTML = on ? PLAY : HOLD; $('hold').setAttribute('aria-label', on ? 'Play' : 'Pause'); };
+    const flip = () => { if (now < last) hold(!story.classList.contains('held')); };
+    const move = (d) => { if (now + d >= 0 && now + d <= last) go(now + d); };
+    $('bars').addEventListener('animationend', () => move(1));
+    $('back').addEventListener('click', () => move(-1)); $('next').addEventListener('click', () => move(1)); $('hold').addEventListener('click', flip);
+    // Tap the left third to go back, anywhere else to go on.
+    story.addEventListener('click', (e) => { if (!e.composedPath().some((n) => n.matches?.('a, button, .card'))) move(e.clientX < innerWidth / 3 ? -1 : 1); });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') next();
-      else if (e.key === 'ArrowLeft') prev();
-      else if (e.key === ' ') { e.preventDefault(); pauseToggle(); }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'ArrowRight') move(1); else if (e.key === 'ArrowLeft') move(-1);
+      else if (e.key === ' ' && !e.target.closest('a, button')) { e.preventDefault(); if (still) move(1); else flip(); }
     });
-
-    let wired = false;
-    function wireFinale() {
-      if (wired) return; wired = true;
-      const r = document.getElementById('w-replay');
-      const c = document.getElementById('w-share');
-      if (r) r.onclick = (e) => { e.stopPropagation(); go(0); };
-      if (c) c.onclick = (e) => {
-        e.stopPropagation();
-        const flash = (msg) => { c.textContent = msg; setTimeout(() => c.textContent = 'share ↗', 1600); };
-        // Native share sheet where available (mobile / modern browsers);
-        // fall back to copying the summary + link to the clipboard.
-        if (navigator.share) {
-          navigator.share({ title: 'Claude Wrapped', text: _shareText, url: _shareUrl })
-            .catch(() => {});
-        } else {
-          navigator.clipboard?.writeText(_shareText)
-            .then(() => flash('copied ✓'))
-            .catch(() => flash('copy failed'));
-        }
-      };
-    }
-
     go(0);
   }
 
-  // ── web-only: landing + empty states ─────────────────────────
-  //
-  // THE one-liner: GitHub login (zero scopes) → a 10-min pair code → one
-  // paste. `setup --link <code> --wrapped` installs, wires hooks, starts the
-  // daemon, verifies the machine as the login (the worker mints the board
-  // profile on first contact), runs the first scan, publishes totals, and
-  // puts the year-in-review right back on this page.
-  const ONELINE_ID = 'oneline';
-  function onelineBlock() {
-    if (TOK && GH) {
-      return `<div class="cmds" id="${ONELINE_ID}">
-        <div><span class="d"># signed in as @${esc(GH)} · everything in one line:</span></div>
-        <div><button class="btn primary" id="mint" style="margin-top:6px">⚡ mint my one-liner</button></div>
-      </div>`;
+  (async () => {
+    if (!handle) return page();
+    let data;
+    try { data = await getJson(`/wrapped?handle=${encodeURIComponent(handle)}${asked}`); } catch (e) {
+      if (e.status !== 404 && e.status !== 400) return none('That year didn’t load', 'The server didn’t answer. Try again in a minute.');
+      // The same 404 covers a name nobody has and a person who hasn't published.
+      const known = await getJson('/profile?handle=' + encodeURIComponent(handle)).then(() => true, (x) => x.status !== 404);
+      return known ? none(`No year from ${handle} yet`, `${handle} has a profile, but hasn’t published ${asked ? 'that year' : 'a year'}. If it’s you, it takes one command.`) : none(`Nobody is called ${handle}`, 'Names come from the leaderboard. Check the spelling, or make it yours.');
     }
-    const ret = encodeURIComponent(location.pathname);
-    return `<div class="cmds" id="${ONELINE_ID}">
-      <div><span class="d"># or do EVERYTHING in one line (install, verify, publish):</span></div>
-      <div><a class="btn primary" style="margin-top:6px" href="${WORKER}/auth/login?return=${ret}">⚡ sign in with GitHub → get the one-liner</a></div>
-      <div><span class="d" style="font-size:11px">zero scopes, public identity only</span></div>
-    </div>`;
-  }
-  function wireOneline() {
-    const btn = document.getElementById('mint');
-    if (!btn) return;
-    btn.onclick = async () => {
-      btn.textContent = 'minting…'; btn.disabled = true;
-      try {
-        const r = await fetch(WORKER + '/pair/start', {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' },
-          body: '{}',
-        });
-        if (r.status === 401) { // session expired — round-trip through GitHub again
-          localStorage.removeItem('crpcTok'); localStorage.removeItem('crpcGh');
-          location.href = WORKER + '/auth/login?return=' + encodeURIComponent(location.pathname);
-          return;
-        }
-        if (!r.ok) throw new Error('http ' + r.status);
-        const { code, expiresInSec } = await r.json();
-        const cmd = `npx claude-rpc@latest setup --link ${code} --wrapped`;
-        const box = document.getElementById(ONELINE_ID);
-        box.innerHTML = `
-          <div><span class="d"># paste in any terminal. installs, verifies you as @${esc(GH)}, publishes your wrapped:</span></div>
-          <div><span class="c" id="cmdtext">${esc(cmd)}</span></div>
-          <div style="margin-top:8px"><button class="btn primary" id="copycmd">copy</button>
-            <span class="d" style="font-size:11px"> code lasts ${Math.round((expiresInSec || 600) / 60)} min · then refresh your wrapped here</span></div>`;
-        const cp = document.getElementById('copycmd');
-        cp.onclick = () => {
-          navigator.clipboard?.writeText(cmd)
-            .then(() => { cp.textContent = 'copied ✓'; setTimeout(() => cp.textContent = 'copy', 1600); })
-            .catch(() => { cp.textContent = 'select + copy above'; });
-        };
-      } catch {
-        btn.textContent = 'try again'; btn.disabled = false;
-      }
-    };
-  }
-
-  const CMDS = `<div class="cmds">
-      <div><span class="d"># install once</span></div>
-      <div><span class="c">npx claude-rpc@latest setup</span></div>
-      <div><span class="d"># put your year on the web</span></div>
-      <div><span class="c">claude-rpc wrapped --publish</span></div>
-    </div>`;
-
-  function landing() {
-    document.body.classList.add('page');
-    app.innerHTML = `<div class="page-wrap">
-      <div class="kicker">claude-rpc presents</div>
-      <div class="big">Claude Wrapped</div>
-      <div class="sub">your year with Claude Code as an animated story: hours, streaks, tokens, top language, peak hours. published with one command, watched anywhere.</div>
-      <div class="handle-row">
-        <input id="h" type="text" placeholder="leaderboard handle" autocomplete="off" spellcheck="false" />
-        <button class="btn primary" id="goh">watch →</button>
-      </div>
-      ${onelineBlock()}
-      ${CMDS}
-    </div>`;
-    const go = () => {
-      const h = (document.getElementById('h').value || '').trim().toLowerCase();
-      if (h) location.href = '/wrapped/' + encodeURIComponent(h);
-    };
-    document.getElementById('goh').onclick = go;
-    document.getElementById('h').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    wireOneline();
-  }
-
-  function emptyState(title, sub) {
-    document.body.classList.add('page');
-    app.innerHTML = `<div class="page-wrap">
-      <div class="kicker">claude wrapped</div>
-      <div class="big">${title}</div>
-      <div class="sub">${sub}</div>
-      ${onelineBlock()}
-      ${CMDS}
-      <div class="handle-row"><a class="btn" href="/wrapped">← try another handle</a></div>
-    </div>`;
-    wireOneline();
-  }
-
-  // ── boot ─────────────────────────────────────────────────────
-  if (!HANDLE) { landing(); return; }
-
-  const yearQ = /^\d{4}$/.test(YEAR_PARAM) ? '&year=' + YEAR_PARAM : '';
-  fetch(`${WORKER}/wrapped?handle=${encodeURIComponent(HANDLE)}${yearQ}`)
-    .then(async (r) => {
-      if (r.status === 404) {
-        let err = '';
-        try { err = (await r.json()).error || ''; } catch { /* body shape is ours, but never trust it */ }
-        if (/no such profile/i.test(err)) {
-          emptyState('no such profile', `nobody on the board is called "${esc(HANDLE)}". handles come from the claude-rpc leaderboard.`);
-        } else {
-          emptyState(`@${esc(HANDLE)} hasn't wrapped yet`, 'the profile exists, but no year has been published. it takes one command:');
-        }
-        return null;
-      }
-      if (!r.ok) throw new Error('http ' + r.status);
-      return r.json();
-    })
-    .then((data) => {
-      if (!data) return;
-      const w = data.wrapped || {};
-      const who = data.displayName || '@' + data.handle;
-      document.title = `${who} · Claude Wrapped ${data.year} · claude-rpc`;
-      _shareUrl = `${SITE}/wrapped/${encodeURIComponent(data.handle)}`;
-      _posterUrl = `${WORKER}/wrapped/${encodeURIComponent(data.handle)}.svg?year=${data.year}`;
-      // Adapter: published payload → the exact shape the local slides consume.
-      const d = {
-        who, handle: data.handle, verified: !!data.verified, year: data.year,
-        generatedAt: data.publishedAt || Date.now(),
-        activeMs: w.activeMs || 0,
-        sessions: w.sessions || 0,
-        prompts: w.prompts || 0,
-        tokens: w.tokens || 0,
-        cachePct: w.cachePct || 0,
-        streak: w.streak || 0,
-        longestStreak: w.streakBest || 0,
-        daysSinceFirst: w.daysSinceFirst || w.daysActive || 1,
-        topLanguage: (w.topLanguages || []).length
-          ? (typeof w.topLanguages[0] === 'string' ? { name: w.topLanguages[0], edits: 0 } : w.topLanguages[0])
-          : null,
-        hotspot: w.hotspot || null,
-        peakHour: w.peakHour != null ? w.peakHour : null,
-        peakWeekday: w.peakWeekday ? { name: w.peakWeekday.name, hours: (w.peakWeekday.activeMs || 0) / 3.6e6 } : null,
-        modelSplit: (w.topModels || []).map((mm) => ({ model: mm.name, costPct: (mm.pct || 0) / 100 })),
-        linesAdded: w.linesAdded || 0,
-        linesNet: (w.linesAdded || 0) - (w.linesRemoved || 0),
-        cost: w.costUsd || 0,
-        bestDay: w.peakDay ? { date: w.peakDay.date, hours: (w.peakDay.activeMs || 0) / 3.6e6 } : null,
-      };
-      if (!d.sessions && !d.tokens) {
-        emptyState(`@${esc(HANDLE)}'s wrapped is empty`, 'the published year has no activity in it. re-publish after a scan:');
-        return;
-      }
-      document.querySelector('.site-nav')?.remove(); // fullscreen story owns the frame
-      mount(buildSlides(d));
-    })
-    .catch(() => {
-      emptyState("couldn't load this wrapped", "the stats service didn't answer. try again in a moment.");
-    });
-})();
+    if (!data.wrapped?.sessions && !data.wrapped?.tokens) return none('This year is empty', `${handle} published ${data.year} before there was anything in it.`);
+    document.title = `${data.displayName || data.handle}’s ${data.year} with Claude Code`;
+    tell(data);
+  })();
+}
 </script>
 </body>
 </html>

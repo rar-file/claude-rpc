@@ -28,7 +28,3 @@
   .site-nav .sn-links { order: 3; width: calc(100% + 40px); margin: 0 -20px; padding: 0 20px; gap: 4px clamp(14px, 3vw, 22px); overflow-x: auto; scrollbar-width: none; }
   .site-nav .sn-links::-webkit-scrollbar { display: none; }
 }
-
-/* Over a full-screen page (wrapped): float above it instead of pushing content
-   down. The page removes the bar once a story starts playing. */
-.site-nav.sn-overlay { position: fixed; left: 0; right: 0; }
