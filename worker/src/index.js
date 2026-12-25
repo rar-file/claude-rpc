@@ -897,8 +897,21 @@ export function machineSlice(body, prevSlice = {}, now = Date.now()) {
     // out) keeps nothing new but never erases what an earlier flush stored —
     // except an explicit `daily: null`, which clears it (opt-out takes effect).
     ...dailyField(body, prevSlice, now),
+    ...closedYears(prevSlice, now),
     updatedAt: now,
   };
+}
+
+// The counters only ever grow, so what they said when a year ended is what
+// splits them by year. Kept for the last two years, written by the first flush
+// of a new one.
+const yearOf = (ms) => new Date(ms).getUTCFullYear();
+const counters = (s) => Object.fromEntries(SLICE_COUNTERS.map(([k]) => [k, s[k] || 0]));
+function closedYears(prevSlice, now) {
+  const years = { ...prevSlice.years };
+  if (prevSlice.updatedAt && yearOf(prevSlice.updatedAt) < yearOf(now)) years[yearOf(prevSlice.updatedAt)] = counters(prevSlice);
+  const keep = Object.keys(years).sort().slice(-2);
+  return keep.length ? { years: Object.fromEntries(keep.map((y) => [y, years[y]])) } : {};
 }
 
 // Clamp ceilings for one day. 1e11 tokens/day is ~100x the heaviest real day.
@@ -969,6 +982,7 @@ function foldSlice(slice, prev = {}, now = Date.now()) {
     for (const [k, max] of SLICE_COUNTERS) out.raw[k] = clampCounter(r[k] ?? out[k], max);
   }
   delete out.dips;
+  if (slice?.years || prev.years) out.years = { ...slice?.years, ...prev.years };
   return out;
 }
 
@@ -1262,11 +1276,14 @@ export function mergeWrappedSlices(slices) {
     return Object.entries(acc).sort((a, b) => b[1] - a[1]).slice(0, n)
       .map(([name, v]) => ({ name, [vf]: v }));
   };
+  // Only machines that sent this field count towards it: older clients had no
+  // model data, and weighing them in left most of the split unexplained.
   const mergePct = (f, n) => {
-    const tw = sum('tokens');
+    const has = list.filter((s) => s[f]?.length);
+    const tw = has.reduce((a, s) => a + (s.tokens || 0), 0);
     const acc = {};
-    for (const s of list) for (const e of s[f] || []) {
-      if (e?.name) acc[e.name] = (acc[e.name] || 0) + (e.pct || 0) * (tw > 0 ? (s.tokens || 0) / tw : 1 / list.length);
+    for (const s of has) for (const e of s[f]) {
+      if (e?.name) acc[e.name] = (acc[e.name] || 0) + (e.pct || 0) * (tw > 0 ? (s.tokens || 0) / tw : 1 / has.length);
     }
     return Object.entries(acc).map(([name, p]) => ({ name, pct: Math.round(p) }))
       .filter((e) => e.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, n);
@@ -1347,6 +1364,59 @@ export async function handleWrappedPublish(request, env) {
   }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
 }
 
+// What one machine's counters gained in year y. Null when that can't be told
+// from what it sent, all zeros when it wasn't running claude-rpc that year.
+function machineYear(m, y) {
+  const none = counters({}), last = yearOf(m.updatedAt || 0);
+  if (last < y) return m.updatedAt ? none : null;
+  const n = Math.max(m.daily?.tokens?.length || 0, m.daily?.activeMin?.length || 0);
+  const first = n ? msToDay(dayToMs(m.daily.end) - (n - 1) * 86_400_000) : null;
+  if (first && first > `${y}-12-31` && n < HEATMAP_DAYS) return none;
+  const upTo = m.years?.[y] || (last === y ? m : null);
+  if (!upTo) return null;
+  const before = m.years?.[Object.keys(m.years).filter((k) => Number(k) < y).sort().pop()];
+  if (before) return Object.fromEntries(SLICE_COUNTERS.map(([k]) => [k, Math.max(0, (upTo[k] || 0) - (before[k] || 0))]));
+  // No earlier year on file: it all belongs to y only if the first day does.
+  return first && n < HEATMAP_DAYS && first >= `${y}-01-01` ? counters(upTo) : null;
+}
+
+// A published year is a snapshot of the machines that ran the command, while
+// the profile hears from every linked machine all day. So whatever the profile
+// also knows comes from there, never lower than what was published. `fresh`
+// lists those fields when the rest of the snapshot has fallen behind.
+export function freshWrapped(record, profile) {
+  const wrapped = { ...(record.machines ? mergeWrappedSlices(record.machines) : record.wrapped) };
+  const y = record.year, end = `${y}-12-31`, days = (dayToMs(end) - dayToMs(`${y}-01-01`)) / 86_400_000 + 1;
+  const machines = Object.entries(profile?.machines || {}).filter(([, m]) => m);
+  const daily = machines.map(([, m]) => m.daily).filter(Boolean);
+  const series = daily.length ? mergeSeries(daily, end, days) : null;
+  const tok = seriesFacts(series, 'tokens', days), act = seriesFacts(series, 'hours', days);
+  if (!tok.total && !act.total) return { wrapped };
+
+  const sums = machines.map(([, m]) => machineYear(m, y)), whole = sums.every(Boolean);
+  const add = (k) => sums.reduce((a, s) => a + s[k], 0);
+  const live = {
+    tokens: whole ? add('tokens') : tok.total, activeMs: whole ? add('activeMs') : act.total * 60_000,
+    ...(whole ? { sessions: add('sessions') } : {}), daysActive: tok.activeDays, streakBest: tok.longestRun,
+  };
+  for (const [k, v] of Object.entries(live)) wrapped[k] = Math.max(v, wrapped[k] || 0);
+  // The longest day is one machine's: two running side by side isn't a longer day.
+  for (const d of daily) {
+    const { busiest } = seriesFacts(mergeSeries([d], end, days), 'hours', days);
+    if (busiest && busiest.value * 60_000 > (wrapped.peakDay?.activeMs || 0)) wrapped.peakDay = { date: busiest.date, activeMs: busiest.value * 60_000 };
+  }
+  if (act.bestWeekday) {
+    const jan1 = new Date(dayToMs(`${y}-01-01`)).getUTCDay(), byDay = new Array(7).fill(0);
+    seriesValues(series, 'hours', days).forEach((v, i) => { byDay[(jan1 + i) % 7] += v; });
+    wrapped.peakWeekday = { name: act.bestWeekday, activeMs: Math.max(...byDay) * 60_000 };
+  }
+
+  const at = Math.max(...machines.map(([, m]) => m.updatedAt || 0));
+  const unheard = machines.some(([id], i) => !record.machines?.[id] && sums[i]?.tokens !== 0);
+  const behind = unheard || at - (record.publishedAt || 0) > 2 * 86_400_000;
+  return { wrapped, ...(behind ? { fresh: { at, fields: [...Object.keys(live), 'peakDay', 'peakWeekday'] } } : {}) };
+}
+
 // Resolve handle → canonical id → wrapped record. Shared by the JSON GET and
 // the SVG card. Returns { profile, record } (either may be null).
 async function readWrapped(env, rawHandle, yearParam) {
@@ -1364,7 +1434,9 @@ async function readWrapped(env, rawHandle, yearParam) {
   for (const y of years) {
     const raw = await env.TOTALS.get(WRAPPED_KEY(owner, y));
     if (raw) {
-      try { return { profile, record: JSON.parse(raw) }; } catch { /* corrupt — treat as absent */ }
+      let record;
+      try { record = JSON.parse(raw); } catch { continue; } // corrupt — treat as absent
+      return { profile, record: { ...record, ...freshWrapped(record, profile) } };
     }
   }
   return { profile, record: null };
@@ -1383,6 +1455,7 @@ export async function handleWrappedGet(url, env) {
     verified: !!profile.verified,
     year: record.year,
     publishedAt: record.publishedAt,
+    ...(record.fresh ? { fresh: record.fresh } : {}),
     wrapped: record.wrapped,
     ts: Date.now(),
   }, null, 2), {

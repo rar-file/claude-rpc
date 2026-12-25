@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 const { validateReport, handleReport, handleBadge, handleUserBadge, handleUserCard, handleJson, handleRef, handleRefs,
   validateProfile, handleProfile, handleLeaderboard, handleVerifyStart, handleVerifyCheck,
-  handleProfileGet, pruneBoardIndex } = await import('../src/index.js');
+  handleProfileGet, pruneBoardIndex, freshWrapped, machineSlice } = await import('../src/index.js');
 const worker = (await import('../src/index.js')).default;
 
 function makeKv() {
@@ -1256,6 +1256,64 @@ test('wrapped v2: a second machine ADDS its slice instead of clobbering the year
   await handleWrappedPublish(wrappedRequest({ ...small, wrapped: { ...small.wrapped, sessions: 12 } }), env);
   const again = await (await handleWrappedGet(new URL('http://localhost/wrapped?handle=archer&year=2026'), env)).json();
   assert.equal(again.wrapped.sessions, 420 + 12, 'slice replaced, canonical slice intact');
+});
+
+// ── a published year keeps up with the profile ─────────────────────────────
+
+const D = 86_400_000, AT = Date.UTC(2026, 11, 25, 12);
+const seriesTo = (end, tokens, activeMin = tokens.map(() => 60)) => ({ end, tokens, activeMin });
+const slice2026 = (tokens, over = {}) => ({ tokens, sessions: 5, activeMs: 4 * 3_600_000, updatedAt: AT, daily: seriesTo('2026-12-25', [tokens / 2, 0, tokens / 2], [120, 0, 120]), ...over });
+const snapshot = { v: 2, year: 2026, publishedAt: AT - 90 * D, machines: { a: { activeMs: 3_600_000, sessions: 2, tokens: 10, prompts: 7, linesAdded: 3, streakBest: 1, daysActive: 1, topModels: [{ name: 'Opus', pct: 100 }] } } };
+
+test('wrapped: computers that never published still count', () => {
+  const { wrapped: w, fresh } = freshWrapped(snapshot, { machines: { a: slice2026(100), b: slice2026(300) } });
+  assert.equal(w.tokens, 400); assert.equal(w.sessions, 10); assert.equal(w.activeMs, 8 * 3_600_000);
+  assert.equal(w.daysActive, 2, 'the same dates on two computers are the same days');
+  assert.deepEqual(w.peakDay, { date: '2026-12-23', activeMs: 2 * 3_600_000 }, 'one computer, not two side by side');
+  assert.equal(w.peakWeekday.activeMs, 4 * 3_600_000);
+  assert.equal(w.prompts, 7, 'only the snapshot has prompts');
+  assert.equal(fresh.at, AT); assert.ok(fresh.fields.includes('sessions') && !fresh.fields.includes('prompts'));
+  assert.equal(snapshot.machines.a.tokens, 10, 'the stored record is left alone');
+});
+
+test('wrapped: never lower than what was published, and quiet when nothing is behind', () => {
+  const big = { ...snapshot, publishedAt: AT - 3_600_000, machines: { a: { ...snapshot.machines.a, tokens: 9_000, sessions: 80, streakBest: 40 } } };
+  const { wrapped: w, fresh } = freshWrapped(big, { machines: { a: slice2026(100) } });
+  assert.deepEqual([w.tokens, w.sessions, w.streakBest], [9_000, 80, 40]); assert.equal(fresh, undefined);
+  for (const p of [null, {}, { machines: { a: { tokens: 5, updatedAt: AT } } }]) assert.deepEqual(freshWrapped(snapshot, p), { wrapped: snapshot.machines.a }, 'no daily numbers: the snapshot as it was');
+  assert.deepEqual(freshWrapped({ year: 2026, wrapped: { tokens: 3 } }, null), { wrapped: { tokens: 3 } }, 'records from before machines');
+});
+
+test('wrapped: only days in that year count', () => {
+  const p = { machines: { a: slice2026(0, { tokens: 700, updatedAt: Date.UTC(2027, 0, 2), daily: seriesTo('2027-01-02', [100, 200, 400], [60, 60, 60]) }) } };
+  const { wrapped: w, fresh } = freshWrapped({ ...snapshot, publishedAt: Date.UTC(2027, 0, 1) }, p);
+  assert.equal(w.tokens, 100, 'only 31 December'); assert.equal(w.sessions, 2, 'sessions have no dates, so they stay as published'); assert.ok(!fresh || !fresh.fields.includes('sessions'));
+});
+
+test('wrapped: a finished year keeps its counts, and the next one starts from them', () => {
+  const dec = Date.UTC(2026, 11, 31, 22), jan = Date.UTC(2027, 0, 1, 9), body = (tokens, sessions) => ({ tokens, sessions, activeMs: tokens * 1000 });
+  let m = machineSlice(body(1000, 10), {}, dec); assert.equal(m.years, undefined);
+  m = machineSlice(body(1200, 12), m, jan); assert.deepEqual(m.years, { 2026: { tokens: 1000, sessions: 10, activeMs: 1_000_000 } });
+  m = machineSlice(body(1500, 15), m, jan + 40 * D); assert.equal(m.years[2026].tokens, 1000, 'written once');
+  m.daily = seriesTo('2027-02-10', new Array(60).fill(25));
+  const of = (year) => freshWrapped({ v: 2, year, publishedAt: jan, machines: { a: { tokens: 1 } } }, { machines: { a: m } }).wrapped;
+  assert.deepEqual([of(2026).sessions, of(2026).tokens], [10, 1000]); assert.deepEqual([of(2027).sessions, of(2027).tokens], [5, 500]);
+  m = machineSlice(body(2000, 20), m, Date.UTC(2028, 5, 1)); m = machineSlice(body(2100, 21), m, Date.UTC(2029, 5, 1)); assert.deepEqual(Object.keys(m.years), ['2027', '2028']);
+});
+
+test('wrapped: a computer that sent no models does not water down the split', () => {
+  const m = mergeWrappedSlices({ a: { tokens: 900 }, b: { tokens: 100, topModels: [{ name: 'Opus', pct: 83 }, { name: 'Fable 5', pct: 17 }] } });
+  assert.deepEqual(m.topModels, [{ name: 'Opus', pct: 83 }, { name: 'Fable 5', pct: 17 }]);
+});
+
+test('GET /wrapped: up to date over HTTP, without saying which computers there are', async () => {
+  const env = makeEnv(), id = profileBody.instanceId, other = '77777777-8888-7777-6666-555555555555';
+  env.TOTALS.store.set('handle:archer', { value: id, ttl: null });
+  env.TOTALS.store.set(`pf:${id}`, { value: JSON.stringify({ handle: 'archer', machines: { [id]: slice2026(100), [other]: slice2026(300) } }), ttl: null });
+  env.TOTALS.store.set(`wrapped:${id}:2026`, { value: JSON.stringify({ ...snapshot, machines: { [id]: snapshot.machines.a } }), ttl: null });
+  const text = await (await handleWrappedGet(new URL('http://localhost/wrapped?handle=archer&year=2026'), env)).text(), j = JSON.parse(text);
+  assert.equal(j.wrapped.tokens, 400); assert.equal(j.publishedAt, snapshot.publishedAt); assert.ok(j.fresh.fields.includes('tokens'));
+  assert.ok(!text.includes(id) && !text.includes(other) && !/machines|daily/.test(text));
 });
 
 // ── verifiedAt + resumed verification back-dating (1.4.3) ─────────────────

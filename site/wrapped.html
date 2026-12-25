@@ -148,7 +148,7 @@ claude-rpc profile set --handle your-name
 claude-rpc profile on
 claude-rpc profile publish
 claude-rpc wrapped --publish</pre><button>Copy</button></div>
-    <small>Change <code>your-name</code> first. The last line shows you everything and asks before it sends. Wrapped doesn’t update by itself, so run that line again for fresh numbers.</small>
+    <small>Change <code>your-name</code> first. The last line shows you everything and asks before it sends. After that, your hours, tokens, sessions and streak keep themselves up to date. Run that line on each computer now and then to refresh the rest.</small>
     <h3>Just for you</h3>
     <div class="block"><pre>claude-rpc wrapped</pre><button>Copy</button></div>
     <small>Plays your year on your own computer. Nothing is sent.</small>
@@ -219,30 +219,33 @@ claude-rpc wrapped --publish</pre><button>Copy</button></div>
   function tell(data) {
     const w = data.wrapped, name = data.displayName || data.handle, who = esc(name), year = data.year, list = (v) => Array.isArray(v) ? v : [];
     const url = `${SITE}/wrapped/${encodeURIComponent(data.handle)}`, slides = [], add = (crab, body, more) => slides.push({ crab, body, ms: 5500, ...more });
+    // The server keeps some fields current from the profile. The rest are as old as the last publish.
+    const day = (ms, year) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year }), live = data.fresh?.fields;
+    const old = (k) => live && !live.includes(k), asOf = live ? ` Counted on ${day(data.publishedAt)}.` : '';
     const num = (n) => `<b class="num" data-n="${n}">${big(n)}</b>`;
 
     const days = w.daysActive || 0;
     add('work', `<h1>${who}’s ${year} with Claude Code</h1><p>${days > 1 ? `${count(days)} active days, told as one day at the beach.` : 'Told as one day at the beach.'}</p>`, { ms: 4500 });
-    if (w.activeMs) { const [n, unit] = hours(w.activeMs); add('work', `${n < 10 ? `<b class="num">${n}</b>` : num(n)}<h2>${unit}${n === 1 ? '' : 's'} with Claude Code</h2><p>Across ${many(w.sessions, 'session')}.${w.peakDay?.date ? ` The longest day was ${dayName(w.peakDay.date)}, at ${span(w.peakDay.activeMs)}.` : ''}</p>`); }
+    if (w.activeMs) { const [n, unit] = hours(w.activeMs); add('work', `${n < 10 ? `<b class="num">${n}</b>` : num(n)}<h2>${unit}${n === 1 ? '' : 's'} with Claude Code</h2><p>${old('sessions') ? '' : `Across ${many(w.sessions, 'session')}.`}${w.peakDay?.date ? ` The longest day was ${dayName(w.peakDay.date)}, at ${span(w.peakDay.activeMs)}.` : ''}</p>`); }
     if (w.streakBest > 1) add('work', `${num(w.streakBest)}<h2>days in a row</h2><p>The longest streak.</p>${w.streakBest <= 100 ? `<div class="run" style="--d:${w.streakBest > 36 ? 10 : phone ? 16 : 20}px">${'<i></i>'.repeat(w.streakBest)}</div>` : ''}`);
-    if (w.prompts) add('think', `${num(w.prompts)}<h2>prompt${w.prompts === 1 ? '' : 's'}</h2>${days > 1 ? `<p>About ${count(w.prompts / days)} for each active day.</p>` : ''}`);
+    if (w.prompts) add('think', `${num(w.prompts)}<h2>prompt${w.prompts === 1 ? '' : 's'}</h2>${live ? `<p>${asOf}</p>` : days > 1 ? `<p>About ${count(w.prompts / days)} for each active day.</p>` : ''}`);
     // A novel is taken as 90,000 words, about 120,000 tokens.
-    if (w.tokens) { const novels = +(w.tokens / 12e4).toPrecision(2); add('think', `${num(w.tokens)}<h2>tokens</h2><p>${novels >= 2 ? `As text, that would fill about ${big(novels)} novels. ` : ''}${w.cachePct ? `${w.cachePct > 99 ? 'More than 99' : w.cachePct}% of it was cached context.` : ''}</p>`); }
+    if (w.tokens) { const novels = +(w.tokens / 12e4).toPrecision(2); add('think', `${num(w.tokens)}<h2>tokens</h2><p>${novels >= 2 ? `As text, that would fill about ${big(novels)} novels. ` : ''}${w.cachePct && !live ? `${w.cachePct > 99 ? 'More than 99' : w.cachePct}% of it was cached context.` : ''}</p>`); }
     const langs = list(w.topLanguages).map((l) => typeof l === 'string' ? { name: l } : l).filter((l) => l.name);
-    if (langs.length) add('think', `<h1>Mostly ${esc(langs[0].name)}</h1><div class="langs">${langs.filter((l) => l.edits).map((l) => `<div>${esc(l.name)}<span><i style="--w:${(l.edits / langs[0].edits * 72).toFixed(1)}%"></i><b>${big(l.edits)}</b></span></div>`).join('')}</div>${langs[0].edits ? '<p>Edits in each language, all time.</p>' : ''}`);
-    if (w.hotspot?.name) add('think', `<b class="num fit" style="--n:${w.hotspot.name.length}">${esc(w.hotspot.name)}</b><h2>${many(w.hotspot.count, 'edit')}</h2><p>No other file was edited as much, all time.</p>`);
+    if (langs.length) add('think', `<h1>Mostly ${esc(langs[0].name)}</h1><div class="langs">${langs.filter((l) => l.edits).map((l) => `<div>${esc(l.name)}<span><i style="--w:${(l.edits / langs[0].edits * 72).toFixed(1)}%"></i><b>${big(l.edits)}</b></span></div>`).join('')}</div>${langs[0].edits ? `<p>Edits in each language, all time.${asOf}</p>` : ''}`);
+    if (w.hotspot?.name) add('think', `<b class="num fit" style="--n:${w.hotspot.name.length}">${esc(w.hotspot.name)}</b><h2>${many(w.hotspot.count, 'edit')}</h2><p>No other file was edited as much, all time.${asOf}</p>`);
     const models = list(w.topModels).filter((m) => m.pct > 0);
     if (models.length) {
       // Only the top four are published, and older versions sent none, so what's missing gets its own column.
       const rest = 100 - models.reduce((a, m) => a + m.pct, 0), cols = rest > 2 ? [...models, { name: 'Other', pct: rest }] : models;
-      add('work', `<h1>${models[0].pct >= 50 ? `Mostly ${esc(models[0].name)}` : 'A mix of models'}</h1><p>Share of the estimated cost.</p><div class="cols">${cols.map((m) => `<div><b>${esc(m.name)}</b><span style="--h:${m.pct * (phone ? 2.2 : 2.4)}">${m.pct}%</span></div>`).join('')}</div>`, { cls: 'stand' });
+      add('work', `<h1>${models[0].pct >= 50 ? `Mostly ${esc(models[0].name)}` : 'A mix of models'}</h1><p>Share of the estimated cost.${asOf}</p><div class="cols">${cols.map((m) => `<div><b>${esc(m.name)}</b><span style="--h:${m.pct * (phone ? 2.2 : 2.4)}">${m.pct}%</span></div>`).join('')}</div>`, { cls: 'stand' });
     }
-    if (w.linesAdded) add('work', `${num(w.linesAdded)}<h2>lines added</h2>${w.linesRemoved ? `<p>And ${big(w.linesRemoved)} removed.</p>` : ''}`);
+    if (w.linesAdded) add('work', `${num(w.linesAdded)}<h2>lines added</h2><p>${w.linesRemoved ? `And ${big(w.linesRemoved)} removed.` : ''}${asOf}</p>`);
     // The sky here is the real one for that hour.
     if (w.peakWeekday?.name) { const h = w.peakHour || 0; add('think', `<b class="num">${clock(h)}</b><h2>the busiest hour</h2><p>${esc(w.peakWeekday.name)} is the busiest day of the week.</p>`, { sky: h < 6 || h > 20 ? 'idle' : h < 16 ? 'work' : h < 19 ? 'think' : 'wait' }); }
     const cells = [['Hours', w.activeMs && count(w.activeMs / 36e5)], ['Sessions', w.sessions && big(w.sessions)], ['Prompts', w.prompts && big(w.prompts)], ['Tokens', w.tokens && short(w.tokens)], ['Longest streak', w.streakBest && many(w.streakBest, 'day')], ['Lines added', w.linesAdded && big(w.linesAdded)], ['Top language', langs[0] && esc(langs[0].name)], ['Busiest hour', w.peakWeekday?.name && clock(w.peakHour || 0)]];
-    const text = `${name}’s ${year} with Claude Code: ${span(w.activeMs || 0)}, ${many(w.prompts || 0, 'prompt')}, ${short(w.tokens)} tokens`;
-    add('idle', `<div class="fin"><div class="card px"><div class="cap"><span>${face(data)}</span><h1>${who}’s ${year}</h1></div><dl>${cells.filter((c) => c[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p>${data.publishedAt ? `Published ${new Date(data.publishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. ` : ''}Streak, language and busiest hour are all time.</p></div><div class="acts"><button class="btn" id="link">Copy link</button><a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(`${text}\n${url}`)}" target="_blank" rel="noopener">Post on X</a><a class="btn" href="/preview/wrapped/${encodeURIComponent(data.handle)}.gif?year=${year}" download="${esc(data.handle)}-${year}.gif">Save as GIF</a><button class="btn" id="again">Play again</button><a class="btn go" href="/wrapped">Make yours</a></div></div>`, { cls: 'recap', sky: 'idle' });
+    const text = `${name}’s ${year} with Claude Code: ${span(w.activeMs || 0)}, ${old('sessions') ? '' : `${many(w.sessions || 0, 'session')}, `}${short(w.tokens)} tokens`;
+    add('idle', `<div class="fin"><div class="card px"><div class="cap"><span>${face(data)}</span><h1>${who}’s ${year}</h1></div><dl>${cells.filter((c) => c[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p>${live ? `Updated ${day(data.fresh.at, 'numeric')}. ${old('sessions') ? 'Sessions, prompts' : 'Prompts'}, lines, language and busiest hour are from ${day(data.publishedAt)}.` : `${data.publishedAt ? `Published ${day(data.publishedAt, 'numeric')}. ` : ''}Streak, language and busiest hour are all time.`}</p></div><div class="acts"><button class="btn" id="link">Copy link</button><a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(`${text}\n${url}`)}" target="_blank" rel="noopener">Post on X</a><a class="btn" href="/preview/wrapped/${encodeURIComponent(data.handle)}.gif?year=${year}" download="${esc(data.handle)}-${year}.gif">Save as GIF</a><button class="btn" id="again">Play again</button><a class="btn go" href="/wrapped">Make yours</a></div></div>`, { cls: 'recap', sky: 'idle' });
 
     const story = $('story'), last = slides.length - 1, icon = (d) => `<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
     const PLAY = icon('M1 0h1v7H1zM2 1h1v5H2zM3 2h1v3H3zM4 3h1v1H4z'), HOLD = icon('M1 0h2v7H1zM4 0h2v7H4z');
