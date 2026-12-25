@@ -286,7 +286,8 @@ claude-rpc wrapped --publish</pre><button>Copy</button></div>
   (async () => {
     if (!handle) return page();
     let data;
-    try { data = await getJson(`/wrapped?handle=${encodeURIComponent(handle)}${asked}`); } catch (e) {
+    // Browsers may keep this answer for an hour, which shows old numbers right after a publish.
+    try { data = await getJson(`/wrapped?handle=${encodeURIComponent(handle)}${asked}`, { cache: 'no-cache' }); } catch (e) {
       if (e.status !== 404 && e.status !== 400) return none('That year didn’t load', 'The server didn’t answer. Try again in a minute.');
       // The same 404 covers a name nobody has and a person who hasn't published.
       const known = await getJson('/profile?handle=' + encodeURIComponent(handle)).then(() => true, (x) => x.status !== 404);

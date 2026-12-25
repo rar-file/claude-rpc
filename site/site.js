@@ -10,8 +10,8 @@ const short = (n) => {
   return String(Math.round(v));
 };
 const count = (n) => Math.round(+n || 0).toLocaleString('en');
-const getJson = async (path) => {
-  const r = await fetch(WORKER + path);
+const getJson = async (path, opts) => {
+  const r = await fetch(WORKER + path, opts);
   if (!r.ok) throw Object.assign(new Error(path), { status: r.status });
   return r.json();
 };
