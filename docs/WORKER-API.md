@@ -91,6 +91,15 @@ A published **Claude Wrapped** year-in-review (powers the `/wrapped/<handle>`
 page). `year` optional — defaults to the current UTC year, falling back to the
 previous one (so January visitors still land on last year's wrapped).
 
+A published year is a snapshot of the machines that ran the command. Fields the
+profile also knows (`tokens`, `activeMs`, `sessions`, `daysActive`, `streakBest`,
+`peakDay`, `peakWeekday`) are kept current from every linked machine's daily
+numbers, and are never lower than what was published. `sessions` has no dates, so
+it stays as published when a machine's history can't be split by year. When the
+rest of the snapshot has fallen behind, `fresh` says which fields are newer:
+`{ "at": <epoch ms>, "fields": ["tokens", ...] }`. It is absent otherwise, and
+when the profile publishes no daily numbers.
+
 Response (abridged):
 ```json
 {

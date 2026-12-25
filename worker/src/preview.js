@@ -107,7 +107,7 @@ export function wrappedGif(p, year, d) {
   const s = scene('WRAPPED'), [name, k] = fit(`${drawnName(p)}'s ${year}`, 744, [4, 3]);
   write(s.px, name, LEFT, 28, k, WHITE);
   write(s.px, 'with Claude Code', LEFT, 82, 4, WHITE);
-  stats(s.px, [[hours(d.activeMs), 'hours'], [count(d.prompts), 'prompts'], [`${d.streakBest || 0}d`, 'streak']], 150, WHITE, 480);
+  stats(s.px, [[hours(d.activeMs), 'hours'], [short(d.tokens), 'tokens'], [`${d.streakBest || 0}d`, 'streak']], 150, WHITE, 480);
   write(s.px, 'claude-rpc.com', LEFT, 368, 3, WHITE);
   return encode(s);
 }
@@ -161,7 +161,7 @@ export function profileView(p, site) {
 }
 
 export function wrappedView(p, year, d, site) {
-  const url = `${site}/wrapped/${p.handle}?year=${year}`, line = list([d.activeMs < 3_600_000 ? 'Under an hour' : plural(d.activeMs / 3_600_000, 'hour'), plural(d.prompts || 0, 'prompt'), d.streakBest > 1 && `${d.streakBest}-day best streak`]);
+  const url = `${site}/wrapped/${p.handle}?year=${year}`, line = list([d.activeMs < 3_600_000 ? 'Under an hour' : plural(d.activeMs / 3_600_000, 'hour'), `${short(d.tokens)} tokens`, d.streakBest > 1 && `${d.streakBest}-day best streak`]);
   return { title: `${shown(p)}'s ${year} with Claude Code`, line, url, gif: `${site}/preview/wrapped/${p.handle}.gif?year=${year}&v=${(d.tokens || 0).toString(36)}`, alt: `${line}. Pixel art of a crab asleep on a beach at night.`,
     picture: avatar(p), tint: 0x275672, buttons: [['Watch it', url], ['See the profile', `${site}/u/${p.handle}`]] };
 }

@@ -61,7 +61,7 @@ test('pictures are 800x420, move, and stay small', () => {
 
 test('the moving crab never crosses anything drawn per person', () => {
   const big = { handle: 'm'.repeat(32), tokens: 888.8e9, sessions: 99_999, activeMs: 9_999 * 3.6e6, streak: 3650 }, none = { handle: 'ab', tokens: 0, sessions: 0, activeMs: 0, streak: 0 };
-  const pairs = [[profileGif(big, DAY), profileGif(none, null)], [wrappedGif(big, 2026, { activeMs: 8_760 * 3.6e6, prompts: 888_888, streakBest: 366 }), wrappedGif(none, 2026, {})]];
+  const pairs = [[profileGif(big, DAY), profileGif(none, null)], [wrappedGif(big, 2026, { activeMs: 8_760 * 3.6e6, tokens: 8.88e12, streakBest: 366 }), wrappedGif(none, 2026, {})]];
   for (const [a, b] of pairs.map((p) => p.map(read))) for (const f of a.frames.slice(1)) for (let y = f.y; y < f.y + f.h; y++) {
     const row = (g) => g.frames[0].px.subarray(y * 800 + f.x, y * 800 + f.x + f.w); assert.deepEqual(row(a), row(b));
   }
@@ -99,7 +99,7 @@ test('a hostile display name stays text and inside Discord\'s 3,000 bytes', () =
 });
 
 test('a Wrapped preview does not name projects', () => {
-  const v = wrappedView(PROFILE, 2026, WRAPPED, 'https://claude-rpc.com'); assert.ok(!previewPage(v).includes('secret-client-work')); assert.match(v.line, /122 hours, 1,418 prompts, 18-day best streak/);
+  const v = wrappedView(PROFILE, 2026, WRAPPED, 'https://claude-rpc.com'); assert.ok(!previewPage(v).includes('secret-client-work')); assert.match(v.line, /122 hours, 4\.41B tokens, 18-day best streak/);
 });
 
 function env() {
