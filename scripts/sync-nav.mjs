@@ -28,7 +28,7 @@ export const LINKS = [
   ['github', 'https://github.com/rar-file/claude-rpc', 'GitHub'],
 ];
 
-// page → { active: LINKS key or null, overlay: float over a full-screen page }
+// page → { active: LINKS key or null }
 export const PAGES = {
   'index.html':       { active: null },
   'docs.html':        { active: 'docs' },
@@ -37,7 +37,7 @@ export const PAGES = {
   'link.html':        { active: 'leaderboard' },
   'community.html':   { active: 'community' },
   'get.html':         { active: null },
-  'wrapped.html':     { active: 'wrapped', overlay: true },
+  'wrapped.html':     { active: 'wrapped' },
   'blog.html':        { active: 'posts' },
   'blog/how-it-works.html': { active: 'posts' },
   'blog/now-a-plugin.html': { active: 'posts' },
@@ -58,13 +58,13 @@ const CSS = '<link rel="stylesheet" href="/nav.css" />';
 
 const CLAWD = '<svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>';
 
-export function navHtml({ active = null, overlay = false } = {}, version) {
+export function navHtml({ active = null } = {}, version) {
   const links = LINKS.map(([key, href, label]) => {
     const cur = key === active ? ' aria-current="page"' : '';
     return `      <a href="${href}"${cur}>${label}</a>`;
   }).join('\n');
   return `${START}
-<nav class="site-nav${overlay ? ' sn-overlay' : ''}" aria-label="Site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
     <a class="sn-brand" href="/">${CLAWD}claude-rpc <span class="sn-ver" id="nav-version">v${version}</span></a>
     <div class="sn-links">
@@ -94,7 +94,7 @@ const between = (html, start, end, text) => {
   return a < 0 || b < a ? null : html.slice(0, a) + text + html.slice(b + end.length);
 };
 
-// The footer is optional: the full-screen wrapped page has none.
+// The footer is optional.
 export function syncPage(html, cfg, version) {
   let out = between(html, START, END, navHtml(cfg, version));
   if (out == null) throw new Error('missing <!-- site-nav --> markers');
