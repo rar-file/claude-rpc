@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>claude-rpc · card examples</title>
+<title>Cards · claude-rpc</title>
 <meta name="description" content="Example SVG posters from claude-rpc: your year, month, week and all time on Claude Code, rendered by claude-rpc card from a real aggregate. Plus the always-current README cards and badges." />
 <link rel="canonical" href="https://claude-rpc.com/examples" />
 
@@ -12,243 +12,78 @@
 <meta property="og:description" content="Year, month, week and all-time posters of your Claude Code stats, rendered as SVG by claude-rpc card." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://claude-rpc.com/examples" />
-<meta property="og:image" content="https://claude-rpc.com/img/og.png" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://claude-rpc.com/img/preview.gif" />
+<meta property="og:image:type" content="image/gif" />
+<meta property="og:image:width" content="800" />
+<meta property="og:image:height" content="420" />
+<meta property="og:image:alt" content="A pixel crab hammering on a beach, with the words: your Claude Code session, live on Discord" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="claude-rpc · card examples" />
 <meta name="twitter:description" content="Year, month, week and all-time posters of your Claude Code stats, rendered as SVG by claude-rpc card." />
-<meta name="twitter:image" content="https://claude-rpc.com/img/og.png" />
+<meta name="twitter:image" content="https://claude-rpc.com/img/preview.gif" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Jersey+10&display=swap" />
 <link rel="icon" type="image/png" href="/img/favicon.png" />
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-<style>
-  :root {
-    --paper:    #f4ede0;
-    --paper-2:  #ebe2d2;
-    --paper-3:  #e1d6c0;
-    --ink:      #1a1611;
-    --ink-mute: #5c5147;
-    --rust:     #c2491e;
-    --tape:     #f2d76e;
-    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
-    --font-disp: "Space Grotesk", "Inter", system-ui, sans-serif;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font-family: var(--font-disp);
-    background-image: radial-gradient(circle at 1px 1px, rgba(26,22,17,0.07) 1px, transparent 0);
-    background-size: 22px 22px;
-    min-height: 100vh;
-  }
-  a { color: var(--rust); }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 48px 28px 80px; }
-  h1 {
-    font-size: clamp(2rem, 4vw, 2.8rem);
-    font-weight: 800;
-    letter-spacing: -0.025em;
-    margin: 0 0 8px;
-  }
-  .lead { color: var(--ink-mute); max-width: 620px; margin: 0 0 28px; line-height: 1.65; font-family: -apple-system, Inter, system-ui, sans-serif; }
-  .sticker {
-    display: inline-block;
-    background: var(--tape);
-    border: 1.5px solid var(--ink);
-    padding: 4px 11px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    box-shadow: 2px 2px 0 var(--ink);
-    transform: rotate(-1deg);
-    margin-bottom: 18px;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 24px;
-    margin-top: 28px;
-  }
-  .card {
-    background: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: 3px 3px 0 var(--ink), 0 12px 20px -8px rgba(26,22,17,0.2);
-    overflow: hidden;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-  }
-  .card:hover {
-    transform: translate(-2px, -3px) rotate(-0.3deg);
-    box-shadow: 5px 5px 0 var(--ink), 0 18px 28px -10px rgba(26,22,17,0.3);
-  }
-  .card-head {
-    padding: 12px 18px;
-    background: var(--paper-2);
-    border-bottom: 1.5px solid var(--ink);
-    display: flex; justify-content: space-between; align-items: center;
-    font-family: var(--font-mono);
-    font-size: 12px;
-  }
-  .card-head .name { font-weight: 700; }
-  .card-head .raw { color: var(--ink-mute); }
-  .card-head .raw:hover { color: var(--ink); }
-  .card-body {
-    padding: 16px 14px;
-    background:
-      repeating-linear-gradient(45deg, transparent 0 8px, rgba(26,22,17,0.03) 8px 9px);
-    border-bottom: 1.5px solid var(--ink);
-  }
-  .card-body img {
-    display: block; width: 100%; height: auto;
-    background: var(--paper);
-  }
-  .card-foot {
-    padding: 10px 18px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--ink-mute);
-    background: var(--paper-3);
-  }
-  .endpoint {
-    margin-top: 56px;
-    padding: 22px 24px;
-    background: var(--ink);
-    color: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: 3px 3px 0 var(--ink);
-  }
-  .endpoint h2 { color: var(--paper); margin: 0 0 10px; font-size: 1.2rem; }
-  .endpoint p { margin: 0 0 14px; color: rgba(244,237,224,0.78); font-family: -apple-system, Inter, system-ui, sans-serif; line-height: 1.6; }
-  .endpoint pre + p { margin: 14px 0 0; }
-  .endpoint code {
-    background: rgba(244,237,224,0.12);
-    padding: 1px 7px;
-    border-radius: 3px;
-    font-family: var(--font-mono);
-    font-size: 0.86em;
-  }
-  .endpoint pre {
-    background: rgba(0,0,0,0.35);
-    border: 1px solid rgba(244,237,224,0.18);
-    padding: 12px 14px;
-    margin: 8px 0 0;
-    overflow-x: auto;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--paper);
-    border-radius: 0;
-  }
-
-  @media (max-width: 760px) {
-    .grid { grid-template-columns: 1fr; }
-  }
-</style>
+<link rel="stylesheet" href="/site.css" />
 <link rel="stylesheet" href="/nav.css" />
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 36px 28px; margin-top: 28px; } figure { margin: 0; } figcaption { margin-top: 10px; display: grid; gap: 2px; }
+  .live { display: grid; gap: 20px; margin: 24px 0 72px; } .live p + p { margin-top: 0; }
+  @media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
 </head>
 <body>
 <!-- site-nav -->
-<nav class="site-nav" aria-label="site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
-    <a class="sn-brand" href="/"><img src="/img/favicon.png" alt="" width="26" height="26" /> claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
+    <a class="sn-brand" href="/"><svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
     <div class="sn-links">
-      <a href="/docs">docs</a>
-      <a href="/leaderboard">leaderboard</a>
-      <a href="/community">community</a>
-      <a href="/get?s=site">get claude-rpc</a>
-      <a href="/wrapped">wrapped</a>
-      <a href="/blog">posts</a>
-      <a href="https://github.com/rar-file/claude-rpc">github ↗</a>
+      <a href="/docs">Docs</a>
+      <a href="/leaderboard">Leaderboard</a>
+      <a href="/wrapped">Wrapped</a>
+      <a href="/community">Community</a>
+      <a href="/blog">Posts</a>
+      <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
     </div>
-    <a class="sn-cta" href="/#download">install →</a>
+    <a class="sn-cta" href="/#download">Install</a>
   </div>
 </nav>
 <!-- /site-nav -->
-<div class="wrap">
 
-<span class="sticker">poster preview</span>
-<h1>year / month / week on claude</h1>
-<p class="lead">
-  Live-rendered SVG posters from a real <code>claude-rpc</code> aggregate.
-  Each card is ~880×540, monospace-heavy, designed to be screenshotted and
-  shared. GitHub READMEs render SVG images as-is, so there's no PNG step for
-  a README; Discord doesn't embed SVG, so for chat, post a screenshot.
-  Below: four ranges, all from the same lifetime dataset.
-</p>
+<header class="scene top" data-beach="work"><div class="in"><h1>Cards for your numbers</h1><p>Paste one in a README and it keeps itself up to date, or save one as a picture.</p></div><div class="clawd" data-s="work"></div></header>
 
-<div class="grid">
-
-  <div class="card">
-    <div class="card-head">
-      <span class="name">year on claude</span>
-      <a class="raw" href="/examples/year-on-claude.svg" target="_blank">raw svg ↗</a>
-    </div>
-    <div class="card-body">
-      <img src="/examples/year-on-claude.svg" alt="year-on-claude SVG card" />
-    </div>
-    <div class="card-foot">claude-rpc card --range year --out year.svg</div>
+<main class="page"><div class="in">
+  <h2>Paste one in a README</h2>
+  <div class="live">
+    <p>Turn your profile on with <code>claude-rpc profile on</code>. Then <code>claude-rpc statcards</code> gives you the line to paste, with your name filled in. This one is live:</p>
+    <img src="https://claude-rpc-totals.claude-rpc.workers.dev/stats/rar-file.svg" width="880" alt="rar-file’s live stats card with a heatmap" loading="lazy" />
+    <div class="block px"><pre>[![Claude Code stats](https://claude-rpc-totals.claude-rpc.workers.dev/stats/your-name.svg)](https://claude-rpc.com/u/your-name)</pre><button>Copy</button></div>
   </div>
-
-  <div class="card">
-    <div class="card-head">
-      <span class="name">month on claude</span>
-      <a class="raw" href="/examples/month-on-claude.svg" target="_blank">raw svg ↗</a>
-    </div>
-    <div class="card-body">
-      <img src="/examples/month-on-claude.svg" alt="month-on-claude SVG card" />
-    </div>
-    <div class="card-foot">claude-rpc card --range month --out month.svg</div>
+  <h2>Save one as a picture</h2>
+  <div class="grid">
+    <figure><a href="/examples/year-on-claude.svg"><img src="/examples/year-on-claude.svg" alt="A year with Claude Code, as a card" loading="lazy" /></a><figcaption><b>A year</b><code>claude-rpc card --range year --out year.svg</code></figcaption></figure>
+    <figure><a href="/examples/month-on-claude.svg"><img src="/examples/month-on-claude.svg" alt="A month with Claude Code, as a card" loading="lazy" /></a><figcaption><b>A month</b><code>claude-rpc card --range month --out month.svg</code></figcaption></figure>
+    <figure><a href="/examples/week-on-claude.svg"><img src="/examples/week-on-claude.svg" alt="A week with Claude Code, as a card" loading="lazy" /></a><figcaption><b>A week</b><code>claude-rpc card --range week --out week.svg</code></figcaption></figure>
+    <figure><a href="/examples/all-on-claude.svg"><img src="/examples/all-on-claude.svg" alt="All time with Claude Code, as a card" loading="lazy" /></a><figcaption><b>All time</b><code>claude-rpc card --range all --out all.svg</code></figcaption></figure>
   </div>
+</div></main>
 
-  <div class="card">
-    <div class="card-head">
-      <span class="name">week on claude</span>
-      <a class="raw" href="/examples/week-on-claude.svg" target="_blank">raw svg ↗</a>
-    </div>
-    <div class="card-body">
-      <img src="/examples/week-on-claude.svg" alt="week-on-claude SVG card" />
-    </div>
-    <div class="card-foot">claude-rpc card --range week --out week.svg</div>
-  </div>
+<!-- site-footer -->
+<footer><div class="in">
+  <a href="/docs">Docs</a>
+  <a href="/examples">Cards</a>
+  <a href="/link">Link a computer</a>
+  <a href="https://github.com/rar-file/claude-rpc/releases">Releases</a>
+  <a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Security</a>
+  <a href="/discord?s=site">Discord</a>
+  <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
+  <p>Free and open source, by rar-file. Not made by Anthropic or Discord. The crab drawings are edited from <a href="https://github.com/rullerzhou-afk/clawd-on-desk">Clawd on Desk</a> by rullerzhou-afk, and Clawd is Anthropic’s character.</p>
+</div></footer>
+<!-- /site-footer -->
 
-  <div class="card">
-    <div class="card-head">
-      <span class="name">all-time on claude</span>
-      <a class="raw" href="/examples/all-on-claude.svg" target="_blank">raw svg ↗</a>
-    </div>
-    <div class="card-body">
-      <img src="/examples/all-on-claude.svg" alt="all-time-on-claude SVG card" />
-    </div>
-    <div class="card-foot">claude-rpc card --range all --out all-time.svg</div>
-  </div>
-
-</div>
-
-<div class="endpoint">
-  <h2>always-current cards for your README</h2>
-  <p>
-    The posters above are files: render one with <code>claude-rpc card</code>
-    and commit it. For cards that keep themselves up to date, publish a profile
-    (<code>claude-rpc profile on</code>) and the community worker serves a stats
-    card, a profile card and badges at public URLs anyone can load.
-    <code>claude-rpc readme</code> prints the markdown with your handle filled in.
-  </p>
-  <pre>https://claude-rpc-totals.claude-rpc.workers.dev/stats/your-handle.svg
-https://claude-rpc-totals.claude-rpc.workers.dev/card/your-handle.svg
-https://claude-rpc-totals.claude-rpc.workers.dev/badge/your-handle.svg?metric=hours</pre>
-  <p>
-    <code>claude-rpc serve</code> also re-renders these four posters on every
-    request at <code>http://127.0.0.1:47474/api/card.svg?range=year</code>
-    (or month, week, all), but that address only exists on your own machine:
-    handy for a preview, useless in a README.
-  </p>
-</div>
-
-</div>
+<script src="/site.js"></script>
 </body>
 </html>

@@ -12,121 +12,86 @@
 <meta property="og:description" content="Build log: how the presence works, why zero dependencies, and honest numbers from a tiny launch." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://claude-rpc.com/blog" />
-<meta property="og:image" content="https://claude-rpc.com/img/og.png" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://claude-rpc.com/img/preview.gif" />
+<meta property="og:image:type" content="image/gif" />
+<meta property="og:image:width" content="800" />
+<meta property="og:image:height" content="420" />
+<meta property="og:image:alt" content="A pixel crab hammering on a beach, with the words: your Claude Code session, live on Discord" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="claude-rpc · posts" />
 <meta name="twitter:description" content="Build log: how the presence works, why zero dependencies, and honest numbers from a tiny launch." />
-<meta name="twitter:image" content="https://claude-rpc.com/img/og.png" />
+<meta name="twitter:image" content="https://claude-rpc.com/img/preview.gif" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Jersey+10&display=swap" />
 <link rel="icon" type="image/png" href="/img/favicon.png" />
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-<style>
-  :root {
-    --paper: #f4ede0; --paper-2: #ebe2d2; --ink: #2b2722; --ink-mute: #6b6357;
-    --ink-faint: #9a9183; --rust: #d97757; --rust-3: #b8552f; --grass: #5a7d4f;
-    --shadow: 6px 6px 0 rgba(43,39,34,0.12);
-    --font-disp: "Space Grotesk","Inter Tight",system-ui,sans-serif;
-    --font-mono: "JetBrains Mono",ui-monospace,monospace;
-    --font-body: -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--paper); color: var(--ink);
-    font-family: var(--font-body);
-    background-image: radial-gradient(rgba(43,39,34,0.04) 1px, transparent 1px);
-    background-size: 22px 22px;
-    min-height: 100vh; display: flex; flex-direction: column;
-  }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 64px 24px; width: 100%; flex: 1; }
-  a { color: var(--rust-3); }
-  .kicker {
-    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--rust-3);
-  }
-  h1 { font-family: var(--font-disp); font-size: clamp(2rem, 5vw, 3.2rem); margin: 8px 0 6px; line-height: 1.05; }
-  .lead { color: var(--ink-mute); max-width: 56ch; font-size: 1.02rem; }
-
-  .posts { display: flex; flex-direction: column; gap: 18px; margin: 40px 0 8px; }
-  .post {
-    display: block; text-decoration: none; color: var(--ink);
-    background: var(--paper-2); border: 1.5px solid var(--ink); box-shadow: var(--shadow);
-    padding: 22px 24px; transition: transform 0.08s ease;
-  }
-  .post:hover { transform: translate(-2px, -2px); }
-  .post .date { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-faint); letter-spacing: 0.08em; }
-  .post .title { font-family: var(--font-disp); font-weight: 700; font-size: 1.25rem; margin: 6px 0 6px; color: var(--ink); }
-  .post .blurb { color: var(--ink-mute); font-size: 0.94rem; margin: 0; max-width: 60ch; }
-  .post .more { font-family: var(--font-mono); font-size: 0.76rem; color: var(--rust-3); margin-top: 10px; display: inline-block; }
-
-  footer { text-align: center; padding: 28px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-faint); }
-  footer a { color: var(--ink-mute); }
-</style>
+<link rel="stylesheet" href="/site.css" />
 <link rel="stylesheet" href="/nav.css" />
+<style>
+  .post { display: block; padding: 26px 0; border-top: 2px solid rgb(14 42 56 / .14); text-decoration: none; }
+  .post:first-child { border: 0; padding-top: 0; } .post:hover h2 { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: var(--clawd); }
+  .post p { margin-top: 8px; } .date { display: block; margin-top: 8px; font-size: 15px; color: #3f5a66; }
+</style>
 </head>
 <body>
 <!-- site-nav -->
-<nav class="site-nav" aria-label="site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
-    <a class="sn-brand" href="/"><img src="/img/favicon.png" alt="" width="26" height="26" /> claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
+    <a class="sn-brand" href="/"><svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
     <div class="sn-links">
-      <a href="/docs">docs</a>
-      <a href="/leaderboard">leaderboard</a>
-      <a href="/community">community</a>
-      <a href="/get?s=site">get claude-rpc</a>
-      <a href="/wrapped">wrapped</a>
-      <a href="/blog" aria-current="page">posts</a>
-      <a href="https://github.com/rar-file/claude-rpc">github ↗</a>
+      <a href="/docs">Docs</a>
+      <a href="/leaderboard">Leaderboard</a>
+      <a href="/wrapped">Wrapped</a>
+      <a href="/community">Community</a>
+      <a href="/blog" aria-current="page">Posts</a>
+      <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
     </div>
-    <a class="sn-cta" href="/#download">install →</a>
+    <a class="sn-cta" href="/#download">Install</a>
   </div>
 </nav>
 <!-- /site-nav -->
-  <main class="wrap">
-    <span class="kicker">posts</span>
-    <h1>build log.</h1>
-    <p class="lead">Short posts about building <a href="/">claude-rpc</a>: design notes, decisions, and honest numbers. Written by one person, on the train, between sessions.</p>
 
+<header class="scene top" data-beach="think"><div class="in"><h1>Posts</h1><p>Short notes on building claude-rpc: decisions, mistakes and real numbers.</p></div><div class="clawd" data-s="think"></div></header>
+<main class="page"><div class="in narrow">
     <div class="posts">
       <a class="post" href="/blog/now-a-plugin">
-        <span class="date">2026-06-16</span>
-        <div class="title">now you can install it from inside Claude Code</div>
+        <h2>Now you can install it from inside Claude Code</h2><span class="date">16 June 2026</span>
         <p class="blurb">claude-rpc is now a Claude Code plugin. Two lines in the editor and the Discord card shows up on your next session: the fifth way to install the same tool.</p>
-        <span class="more">read &rarr;</span>
       </a>
       <a class="post" href="/blog/three-weeks">
-        <span class="date">2026-06-13</span>
-        <div class="title">three weeks in: the real numbers</div>
+        <h2>Three weeks in: the real numbers</h2><span class="date">13 June 2026</span>
         <p class="blurb">Seven stars, twenty visitors, and the embarrassing discovery that I built every growth loop except the part where you actually tell people.</p>
-        <span class="more">read &rarr;</span>
       </a>
       <a class="post" href="/blog/ship-week">
-        <span class="date">2026-06-11</span>
-        <div class="title">one week: a leaderboard, squads, and a status bar</div>
+        <h2>One week: a leaderboard, squads, and a status bar</h2><span class="date">11 June 2026</span>
         <p class="blurb">The v0.13 to v0.14 sprint: a GitHub verified leaderboard, private squads, a ten issue bug bash, and a VS Code extension on the Marketplace.</p>
-        <span class="more">read &rarr;</span>
       </a>
       <a class="post" href="/blog/zero-deps">
-        <span class="date">2026-06-05</span>
-        <div class="title">zero runtime dependencies, on purpose</div>
+        <h2>Zero runtime dependencies, on purpose</h2><span class="date">5 June 2026</span>
         <p class="blurb">This tool sits next to your credentials and your source code. That deserves paranoia, so the dependency list is empty and the whole supply chain fits in one review.</p>
-        <span class="more">read &rarr;</span>
       </a>
       <a class="post" href="/blog/how-it-works">
-        <span class="date">2026-05-20</span>
-        <div class="title">the whole thing is a file watcher</div>
+        <h2>The whole thing is a file watcher</h2><span class="date">20 May 2026</span>
         <p class="blurb">How the live card actually works: five hooks, one small state file, and a daemon that holds Discord's local socket. No magic, no polling, no network.</p>
-        <span class="more">read &rarr;</span>
       </a>
     </div>
-  </main>
+</div></main>
 
-  <footer>
-    <a href="/">claude-rpc.com</a> · <a href="/leaderboard">leaderboard</a> · <a href="/community">community</a> · <a href="https://github.com/rar-file/claude-rpc">github</a> · built solo
-  </footer>
+<!-- site-footer -->
+<footer><div class="in">
+  <a href="/docs">Docs</a>
+  <a href="/examples">Cards</a>
+  <a href="/link">Link a computer</a>
+  <a href="https://github.com/rar-file/claude-rpc/releases">Releases</a>
+  <a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Security</a>
+  <a href="/discord?s=site">Discord</a>
+  <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
+  <p>Free and open source, by rar-file. Not made by Anthropic or Discord. The crab drawings are edited from <a href="https://github.com/rullerzhou-afk/clawd-on-desk">Clawd on Desk</a> by rullerzhou-afk, and Clawd is Anthropic’s character.</p>
+</div></footer>
+<!-- /site-footer -->
+
+<script src="/site.js"></script>
 </body>
 </html>

@@ -16,19 +16,19 @@
 <meta property="og:description" content="Live model, project, tokens and lifetime stats from Claude Code, in your Discord profile. Built solo. Install in one command: npx claude-rpc@latest setup" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://claude-rpc.com/" />
-<meta property="og:image" content="https://claude-rpc.com/img/og.png" />
-<meta property="og:video" content="https://claude-rpc.com/img/launch.mp4" />
-<meta property="og:video:type" content="video/mp4" />
-<meta property="og:video:width" content="1920" />
-<meta property="og:video:height" content="1080" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="claude-rpc · Discord Rich Presence for Claude Code. Install with: npx claude-rpc@latest setup" />
+<meta property="og:image" content="https://claude-rpc.com/img/preview.gif" />
+<meta property="og:image:type" content="image/gif" />
+<meta property="og:image:width" content="800" />
+<meta property="og:image:height" content="420" />
+<meta property="og:image:alt" content="Your Claude Code session, live on Discord. npx claude-rpc@latest setup" />
+
+<!-- How Discord draws a link to this page. Profiles and Wrapped get theirs from worker/src/preview.js. -->
+<script id="discord:component-embed" type="application/json">{"component": {"type": 17, "accent_color": 2863285, "components": [{"type": 10, "content": "## [claude-rpc](https://claude-rpc.com/)\nYour Claude Code session, live on Discord.\n```\nnpx claude-rpc@latest setup\n```"}, {"type": 12, "items": [{"media": {"url": "https://claude-rpc.com/img/preview.gif"}, "description": "Pixel art of a crab in a hard hat hammering on a beach."}]}, {"type": 1, "components": [{"type": 2, "style": 5, "label": "Open the site", "url": "https://claude-rpc.com/"}, {"type": 2, "style": 5, "label": "GitHub", "url": "https://github.com/rar-file/claude-rpc"}]}]}}</script>
 
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="claude-rpc · your Claude Code sessions, live on Discord" />
 <meta name="twitter:description" content="Live model, project, tokens and lifetime stats from Claude Code, in your Discord profile. Install in one command: npx claude-rpc@latest setup" />
-<meta name="twitter:image" content="https://claude-rpc.com/img/og.png" />
+<meta name="twitter:image" content="https://claude-rpc.com/img/preview.gif" />
 
 <!-- Structured data → Google rich result + better discoverability -->
 <script type="application/ld+json">
@@ -70,741 +70,155 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Jersey+10&family=Noto+Sans:wght@400;500;600&display=swap" />
 <link rel="icon" type="image/png" href="/img/favicon.png" />
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-
-<style>
-  /* ─── palette: warm paper + ink + terracotta ───────────────────── */
-  :root {
-    --paper:     #f4ede0;
-    --paper-2:   #ebe2d2;
-    --paper-3:   #e1d6c0;
-    --ink:       #1a1611;
-    --ink-soft:  #2d2520;
-    --ink-mute:  #5c5147;
-    --ink-faint: #8a7c6d;
-
-    --rust:      #c2491e;
-    --rust-2:    #a13a16;
-    --rust-3:    #f08a4a;
-    --rust-pale: #f6dccb;
-
-    --blurple:   #5865f2;
-    --grass:     #4a9462;
-    --tape:      #f2d76e;
-    --tape-2:    #e9c854;
-
-    --shadow-sm: 0 1px 2px rgba(26,22,17,0.06);
-    --shadow:    0 1px 2px rgba(26,22,17,0.05), 0 8px 24px -14px rgba(26,22,17,0.22);
-    --shadow-lg: 0 2px 4px rgba(26,22,17,0.06), 0 18px 40px -18px rgba(26,22,17,0.30);
-    --line:      rgba(26,22,17,0.14);
-    --radius:    12px;
-
-    --max:       1240px;
-
-    --font-disp: "Space Grotesk", "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", "IBM Plex Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
-    --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-  }
-
-  *, *::before, *::after { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0; padding: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font-family: var(--font-body);
-    font-size: 16px;
-    line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-    overflow-x: hidden;
-  }
-
-  /* paper grain + faint dot grid */
-  body::before {
-    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    opacity: 0.35;
-    background-image:
-      radial-gradient(circle at 1px 1px, rgba(26,22,17,0.08) 1px, transparent 0);
-    background-size: 22px 22px;
-  }
-
-
-  a { color: var(--rust); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-  a:hover { color: var(--rust-2); }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: 0.86em;
-    background: rgba(26,22,17,0.06);
-    padding: 1px 5px;
-    border-radius: 4px;
-    margin: 0 2px;
-  }
-
-  /* ─── layout ───────────────────────────────────────────────────── */
-  .wrap { max-width: var(--max); margin: 0 auto; padding: 20px 28px 80px; position: relative; z-index: 1; }
-  section { padding: 80px 0; position: relative; }
-  section + section { border-top: 1px solid var(--line); }
-
-  /* ─── shared bits ──────────────────────────────────────────────── */
-  .kicker {
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    text-transform: uppercase;
-    letter-spacing: 0.22em;
-    color: var(--rust);
-    font-weight: 700;
-    margin-bottom: 12px;
-    display: inline-block;
-  }
-
-  h1, h2, h3 { font-family: var(--font-disp); font-weight: 700; color: var(--ink); letter-spacing: -0.025em; line-height: 1.05; }
-  h2 { font-size: clamp(1.9rem, 3.4vw, 2.6rem); margin: 0 0 14px; }
-  h3 { font-size: 1.1rem; margin: 0 0 8px; letter-spacing: -0.01em; }
-  .lead {
-    color: var(--ink-soft);
-    max-width: 620px;
-    font-size: 1.04rem;
-    line-height: 1.7;
-    margin: 0 0 36px;
-  }
-
-  /* ─── buttons (chunky, with offset shadow) ─────────────────────── */
-  .btn {
-    display: inline-flex; align-items: center; gap: 10px;
-    padding: 12px 22px;
-    background: var(--ink); color: var(--paper);
-    border: 1.5px solid var(--ink);
-    border-radius: 10px;
-    font-family: var(--font-disp);
-    font-weight: 600;
-    font-size: 0.98rem;
-    letter-spacing: -0.005em;
-    box-shadow: var(--shadow);
-    transition: transform 0.08s ease, box-shadow 0.12s ease;
-    text-decoration: none;
-    cursor: pointer;
-    user-select: none;
-    position: relative;
-  }
-  .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); text-decoration: none; color: var(--paper); }
-  .btn:active { transform: translateY(1px); box-shadow: var(--shadow-sm); }
-  .btn .sub { font-size: 0.78rem; opacity: 0.78; font-weight: 500; font-family: var(--font-mono); }
-  .btn.rust { background: var(--rust); color: var(--paper); }
-  .btn.rust:hover { background: var(--rust-2); }
-  .btn.cream { background: var(--paper); color: var(--ink); }
-  .btn.cream:hover { background: var(--paper-2); color: var(--ink); }
-  .btn .arrow { transition: transform 0.12s ease; }
-  .btn:hover .arrow { transform: translateX(3px); }
-
-  /* ─── hero ─────────────────────────────────────────────────────── */
-  .hero {
-    display: grid;
-    grid-template-columns: 1.15fr 1fr;
-    gap: 56px;
-    align-items: center;
-    padding: 64px 0 80px;
-    position: relative;
-  }
-
-  h1 {
-    font-family: var(--font-disp);
-    font-size: clamp(2.5rem, 5.6vw, 4.1rem);
-    font-weight: 700;
-    line-height: 1.06;
-    letter-spacing: -0.035em;
-    margin: 0 0 26px;
-    color: var(--ink);
-  }
-  h1 .ink-blot {
-    display: inline-block; position: relative;
-    color: var(--rust);
-  }
-
-
-  .hero p.lead { font-size: 1.15rem; max-width: 560px; }
-
-  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-
-  /* polaroid-frame for the hero GIF */
-  .polaroid {
-    position: relative;
-    max-width: 480px; margin-left: auto;
-  }
-  .polaroid .caption {
-    margin-top: 14px; text-align: center;
-    font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-faint);
-  }
-
-  .hero-meta {
-    display: flex; gap: 18px; flex-wrap: wrap;
-    margin-top: 28px;
-    font-family: var(--font-mono);
-    font-size: 0.82rem;
-    color: var(--ink-mute);
-  }
-  .hero-meta .dot { color: var(--ink-faint); }
-  .hero-meta .ok { color: var(--grass); }
-
-  /* hero install copy box */
-  .copy-box {
-    margin-top: 24px;
-    background: var(--ink); color: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: var(--shadow);
-    padding: 10px 14px;
-    font-family: var(--font-mono);
-    font-size: 0.84rem;
-    display: flex; align-items: center; gap: 12px;
-    max-width: 540px;
-  }
-  .copy-box .ps1 { color: var(--rust-3); }
-  .copy-box .cmd { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .copy-box button {
-    background: var(--paper); color: var(--ink); border: 1.5px solid var(--paper);
-    padding: 4px 12px; font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700;
-    cursor: pointer; text-transform: uppercase; letter-spacing: 0.06em;
-  }
-  .copy-box button:hover { background: var(--tape); border-color: var(--tape); }
-  .copy-box button.copied { background: var(--grass); color: var(--paper); border-color: var(--grass); }
-  .install-note { margin-top: 10px; max-width: 540px; font-size: 0.8rem; color: var(--ink-mute, #6b6357); }
-  .install-note a { color: var(--rust-3); text-decoration: underline; }
-
-  /* ─── download ─────────────────────────────────────────────────── */
-  .downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; align-items: stretch; }
-  @media (max-width: 1080px) { .downloads { grid-template-columns: repeat(2, 1fr); } }
-  .dl-card {
-    position: relative;
-    background: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: var(--shadow);
-    padding: 26px 22px 22px;
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
-    /* uniform bottoms: the meta+CTA block pins to the baseline no matter
-       how long the copy above it runs */
-    display: flex; flex-direction: column;
-  }
-  .dl-card .dl-meta { margin-top: auto; }
-  .dl-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
-  .dl-card.active { background: var(--rust-pale); }
-  .dl-card.active::before {
-    content: "for you"; position: absolute;
-    top: -12px; right: 14px;
-    background: var(--rust); color: var(--paper);
-    font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700;
-    padding: 3px 10px; border-radius: 999px;
-    text-transform: uppercase; letter-spacing: 0.08em;
-  }
-  .dl-os-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-  .dl-os-icon {
-    width: 38px; height: 38px;
-    background: var(--ink); color: var(--paper);
-    display: flex; align-items: center; justify-content: center;
-    border: 1.5px solid var(--ink);
-  }
-  .dl-os-icon svg { width: 22px; height: 22px; }
-  .dl-os-name { font-family: var(--font-disp); font-weight: 800; font-size: 1.2rem; letter-spacing: -0.01em; }
-  .dl-detail { color: var(--ink-soft); font-size: 0.94rem; line-height: 1.55; margin-bottom: 14px; }
-  .dl-meta { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-mute); margin-bottom: 16px; }
-  .dl-meta .pipe { color: var(--ink-faint); margin: 0 6px; }
-  .dl-card .btn { width: 100%; justify-content: center; }
-  .dl-card .alt {
-    display: inline-block; margin-top: 12px;
-    font-family: var(--font-mono); font-size: 0.82rem;
-    color: var(--ink-mute); text-decoration-color: var(--ink-faint);
-  }
-  .dl-card .alt:hover { color: var(--ink); }
-
-  /* ─── hero discord card (live: states cycle, timer ticks) ───────── */
-  .dcard {
-    background: #111214; color: #dbdee1; border-radius: 16px;
-    padding: 20px 22px 22px; box-shadow: var(--shadow-lg);
-    font-family: var(--font-disp);
-  }
-  .hero > * { min-width: 0; }
-  .dcard-hdr { font-size: 0.82rem; font-weight: 600; color: #b5bac1; margin-bottom: 14px; }
-  .dcard-row { display: flex; gap: 18px; align-items: center; }
-  .dcard-art { position: relative; flex: none; width: 96px; height: 96px; }
-  .dcard-art .big { display: block; width: 96px; height: 96px; border-radius: 12px; background: #000 center / cover no-repeat; image-rendering: pixelated; }
-  .dcard-art .dot { position: absolute; right: -6px; bottom: -6px; width: 28px; height: 28px; border-radius: 50%; border: 5px solid #111214; background: #43b581; transition: background 0.3s ease; }
-  .dcard-name { font-weight: 700; color: #fff; font-size: 1.05rem; margin-bottom: 2px; }
-  .dcard-line { font-size: 0.95rem; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dcard-line.dim { color: #b5bac1; }
-  .dcard-time { font-family: var(--font-mono); font-size: 0.86rem; color: #43b581; margin-top: 4px; }
-  .dcard-btn { margin-top: 16px; background: #2b2d31; border-radius: 8px; text-align: center; padding: 9px; font-size: 0.88rem; font-weight: 600; }
-  .dcard .swap, .polaroid .caption { transition: opacity 0.22s ease; }
-  .dcard .swap.out, .polaroid .caption.out { opacity: 0; }
-
-  /* ─── feature grid (asymmetric, sticker-tagged) ────────────────── */
-  .features {
-    display: grid; gap: 18px;
-    grid-template-columns: repeat(6, 1fr);
-  }
-  .feature {
-    background: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: var(--shadow);
-    padding: 22px 22px 18px;
-    position: relative;
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
-  }
-  .feature:hover { transform: translate(-2px, -3px); box-shadow: var(--shadow-lg); }
-  /* dashed stub lines pin to the card bottom so stretched rows read as
-     deliberate breathing room, not leftover void */
-  .feature { display: flex; flex-direction: column; }
-  .feature .stub { margin-top: auto; }
-  .feature.wide { grid-column: span 4; }
-  .feature.tall { grid-column: span 2; }
-  .feature.med { grid-column: span 3; }
-  .feature h3 { font-size: 1.15rem; margin-bottom: 8px; }
-  .feature p { margin: 0; color: var(--ink-soft); font-size: 0.94rem; line-height: 1.6; }
-  .feature .stub {
-    margin-top: 14px;
-    font-family: var(--font-mono); font-size: 0.78rem;
-    color: var(--ink-mute);
-    border-top: 1px solid var(--line);
-    padding-top: 10px;
-  }
-
-  /* feature with a little clawd portrait floating in the corner */
-  .feature.clawd { padding-right: 100px; }
-  .feature.clawd img {
-    position: absolute; right: 12px; bottom: 12px;
-    width: 80px; height: 80px;
-    border: 1.5px solid var(--ink);
-    background: var(--paper-2);
-  }
-
-  /* ─── how it works ─────────────────────────────────────────────── */
-  .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; position: relative; }
-  .step {
-    background: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: var(--shadow);
-    padding: 24px 22px;
-    position: relative;
-  }
-  .step .num {
-    display: inline-block;
-    width: 40px; height: 40px;
-    background: var(--rust); color: var(--paper);
-    border: 1.5px solid var(--ink);
-    font-family: var(--font-mono); font-size: 0.92rem; font-weight: 700;
-    text-align: center; line-height: 38px;
-    margin-bottom: 14px;
-    box-shadow: var(--shadow-sm);
-  }
-  .step:nth-child(2) .num { background: var(--blurple); }
-  .step:nth-child(3) .num { background: var(--ink); color: var(--paper); }
-  .step h3 { font-size: 1.2rem; margin-bottom: 8px; }
-  .step p { color: var(--ink-soft); font-size: 0.93rem; margin: 0; line-height: 1.6; }
-  .step .path {
-    margin-top: 14px;
-    font-family: var(--font-mono); font-size: 0.76rem;
-    color: var(--ink-mute);
-    padding: 4px 8px;
-    background: var(--paper-2);
-    border: 1px dashed var(--ink-faint);
-    display: inline-block;
-  }
-  /* hand-drawn-ish arrows between steps */
-  .arrow-between {
-    position: absolute; top: 50%; transform: translateY(-50%);
-    width: 32px; color: var(--ink-mute);
-    pointer-events: none;
-  }
-  .arrow-between.a1 { left: calc(33.33% - 16px); }
-  .arrow-between.a2 { left: calc(66.66% - 16px); }
-
-  /* ─── changelog tile ───────────────────────────────────────────── */
-  .changelog {
-    background: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: var(--shadow);
-    padding: 22px 24px;
-    font-family: var(--font-mono);
-    font-size: 0.88rem;
-    position: relative;
-  }
-  .changelog-head {
-    display: flex; align-items: center; justify-content: space-between;
-    margin-bottom: 14px; padding-bottom: 12px;
-    border-bottom: 1px solid var(--line);
-  }
-  .changelog-head .ttl { font-family: var(--font-disp); font-weight: 800; font-size: 1.15rem; }
-  .changelog-head .meta { font-size: 0.78rem; color: var(--ink-mute); }
-  .changelog ul { list-style: none; padding: 0; margin: 0; }
-  .changelog li { padding: 4px 0; color: var(--ink-soft); }
-  .changelog li .v {
-    display: inline-block; min-width: 56px;
-    color: var(--rust); font-weight: 700;
-  }
-  .changelog li .note { color: var(--ink); }
-
-  /* ─── final CTA (big poster) ───────────────────────────────────── */
-  .final-cta {
-    background: var(--ink); color: var(--paper);
-    border: 2.5px solid var(--ink);
-    box-shadow: var(--shadow-lg);
-    padding: 64px 32px 56px;
-    text-align: center;
-    position: relative; overflow: hidden;
-  }
-  .final-cta h2 { color: var(--paper); font-size: clamp(2rem, 4.2vw, 3rem); margin-bottom: 14px; }
-  .final-cta .lead { color: var(--paper); opacity: 0.82; margin: 0 auto 28px; max-width: 540px; }
-  .final-cta .cta-row { justify-content: center; }
-  .final-cta .btn.cream { color: var(--ink); }
-  .final-cta .btn.cream:hover { background: var(--tape); border-color: var(--tape); }
-
-  /* ─── footer ───────────────────────────────────────────────────── */
-  footer {
-    padding: 36px 0 12px;
-    color: var(--ink-mute);
-    font-family: var(--font-mono);
-    font-size: 0.84rem;
-    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px;
-    border-top: 1px solid var(--line);
-    margin-top: 16px;
-  }
-  footer .left .made { color: var(--ink-soft); }
-  footer .right { display: flex; gap: 12px 22px; flex-wrap: wrap; }
-  footer a { color: var(--ink-soft); text-decoration: none; }
-  footer a:hover { color: var(--ink); text-decoration: underline; text-decoration-style: wavy; }
-
-  /* ─── responsive ───────────────────────────────────────────────── */
-  @media (max-width: 920px) {
-    .hero { grid-template-columns: 1fr; gap: 40px; padding: 32px 0 60px; }
-    .polaroid { margin: 0 auto; }
-    .downloads { grid-template-columns: 1fr; }
-    .features { grid-template-columns: 1fr; }
-    .features .feature.wide, .features .feature.tall, .features .feature.med { grid-column: span 1; }
-    .how { grid-template-columns: 1fr; }
-    .arrow-between { display: none; }
-    section { padding: 56px 0; }
-  }
-
-  /* cards: one quiet treatment (hairline border, soft radius, soft shadow) */
-  .dl-card, .feature, .step, .changelog, .copy-box { border-radius: var(--radius); }
-  .dl-card, .feature, .step, .changelog { border: 1px solid var(--line); box-shadow: var(--shadow); }
-  .final-cta { border-radius: 20px; border: 0; }
-
-  /* reveal on scroll */
-  .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.55s ease, transform 0.55s ease; }
-  .reveal.shown { opacity: 1; transform: translateY(0); }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-    .reveal { opacity: 1; transform: none; }
-  }
-</style>
+<link rel="stylesheet" href="/site.css" />
 <link rel="stylesheet" href="/nav.css" />
+<style>
+  #hero { min-height: min(900px, calc(100svh - 64px)); padding: clamp(28px, 5vh, 64px) 0 300px; }
+  #hero .in { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 420px); gap: 40px clamp(32px, 6vw, 96px); align-items: start; }
+  #hero p.lead { font-size: 20px; max-width: 34em; margin: 18px 0 26px; }
+  #big { --s: 3; position: absolute; bottom: -34px; left: calc(50% - 190px); }
+  .try { display: grid; gap: 10px; margin-top: 20px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .seg button { background: var(--paper); color: var(--ink); padding: 10px 4px; font-size: 15px; }
+  .seg button[aria-pressed=true] { background: var(--ink); color: #fff; }
+  .seg button:focus-visible { outline-color: var(--blurple); }
+  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .who :is(input, select) { width: 100%; height: 44px; border: 0; background: var(--paper); color: var(--ink); font: 500 16px var(--body); padding: 0 12px; border-radius: 0; }
+  .who :focus-visible { outline-offset: -4px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .share { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px clamp(32px, 5vw, 80px); align-items: center; }
+  .share ul { margin: 24px 0 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+  .share li b { display: block; }
+
+  .hist { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 36px clamp(32px, 5vw, 80px); align-items: end; margin: 48px 0 0; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .stats b { display: block; font: 400 clamp(64px, 8vw, 116px)/.8 var(--disp); color: var(--go); margin-bottom: 8px; }
+  .hist .heat { gap: 5px; } .hist figure { margin: 0; } .hist figcaption { margin-top: 12px; }
+  .lines { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 40px; margin-top: 44px; }
+  .lines code { display: block; font-size: 17px; color: var(--go); margin-bottom: 4px; }
+
+  .new { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 28px clamp(32px, 5vw, 80px); }
+  .new ul { list-style: none; margin: 0; padding: 0; }
+  .new li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 4px 20px; padding: 16px 0; border-bottom: 2px solid rgb(255 255 255 / .14); }
+  .new li:first-child { padding-top: 6px; } .new li:nth-child(n+4) { display: none; }
+  .new .v { font: 400 30px/1 var(--disp); color: var(--go); }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 36px; color: var(--ink); }
+  .two > div { padding: clamp(22px, 3vw, 40px); background: var(--foam); }
+  .two > div + div { background: var(--sand); }
+  .two ul { margin: 16px 0 0; padding: 0; list-style: none; }
+  .two li { padding: 9px 0; border-top: 2px solid rgb(14 42 56 / .14); }
+  .off { display: flex; flex-wrap: wrap; gap: 10px 32px; margin-top: 24px; }
+
+
+  @media (max-width: 960px) {
+    #hero .in, .share { grid-template-columns: minmax(0, 1fr); }
+    #hero { padding-bottom: 290px; min-height: 0; }
+    #big { --s: 2.2; left: calc(50% - 150px); bottom: -36px; }
+    .install, .pop, .try { max-width: 560px; }
+    .hist, .new { grid-template-columns: minmax(0, 1fr); } .lines { grid-template-columns: 1fr 1fr; }
+    }
+  @media (max-width: 600px) { .two, .lines, .new li { grid-template-columns: minmax(0, 1fr); } }
+  .last { padding-top: 0; } .last::before { display: none; }
+</style>
 </head>
-
 <body>
-
 <!-- site-nav -->
-<nav class="site-nav" aria-label="site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
-    <a class="sn-brand" href="/"><img src="/img/favicon.png" alt="" width="26" height="26" /> claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
+    <a class="sn-brand" href="/"><svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
     <div class="sn-links">
-      <a href="/docs">docs</a>
-      <a href="/leaderboard">leaderboard</a>
-      <a href="/community">community</a>
-      <a href="/get?s=site">get claude-rpc</a>
-      <a href="/wrapped">wrapped</a>
-      <a href="/blog">posts</a>
-      <a href="https://github.com/rar-file/claude-rpc">github ↗</a>
+      <a href="/docs">Docs</a>
+      <a href="/leaderboard">Leaderboard</a>
+      <a href="/wrapped">Wrapped</a>
+      <a href="/community">Community</a>
+      <a href="/blog">Posts</a>
+      <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
     </div>
-    <a class="sn-cta" href="/#download">install →</a>
+    <a class="sn-cta" href="/#download">Install</a>
   </div>
 </nav>
 <!-- /site-nav -->
 
-<div class="wrap">
-
-
-
-<!-- ─────────────────────────────────────────────────── HERO -->
-<header class="hero">
-  <div>
-    <h1>
-      your <span class="ink-blot">claude code</span> session,<br/>
-      live on discord.
-    </h1>
-    <p class="lead">
-      A small Node daemon that takes the lifecycle events Claude Code
-      already fires and pipes them into the Discord Rich Presence (RPC) card on
-      your profile. Your friends see what you're building, your future self gets
-      lifetime stats. Zero polling between sessions.
-    </p>
-    <div class="cta-row">
-      <a class="btn rust" id="primary-cta" href="https://github.com/rar-file/claude-rpc/releases/latest">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span><span id="primary-cta-label">download for your os</span></span>
-        <span class="sub" id="primary-cta-sub">detecting&hellip;</span>
-      </a>
-      <a class="btn cream" href="https://github.com/rar-file/claude-rpc">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.4 3.6 1.1.1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.3 2.9.1 3.2.8.9 1.2 2 1.2 3.3 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
-        source on github
-      </a>
+<header class="scene" id="hero">
+  <div class="in">
+    <div>
+      <h1>Your Claude Code session, live on Discord</h1>
+      <p class="lead">Friends see what you’re building while you build it: the project, the model, the tokens and how long you’ve been at it.</p>
+      <div class="install px" id="download"></div>
     </div>
-    <div class="copy-box" title="click to copy">
-      <span class="ps1">$</span>
-      <span class="cmd" id="install-cmd">npx claude-rpc@latest setup</span>
-      <button id="copy-btn" type="button">copy</button>
-    </div>
-    <p class="install-note">one command. It installs globally, wires Claude Code's hooks, and starts the daemon. No Node? <a href="#download">grab the desktop app ↓</a></p>
-    <div class="hero-meta" id="hero-proof" style="display:none; margin-top: 6px;">
-      <span><span class="ok">●</span> <span id="proof-line"></span></span>
-    </div>
-  </div>
-
-  <div class="hero-art-col">
-    <div class="polaroid">
-      <div class="dcard" role="img" aria-label="Discord Rich Presence card for Claude Code, cycling through its working, thinking, waiting and idle states">
-        <div class="dcard-hdr">Playing</div>
-        <div class="dcard-row">
-          <div class="dcard-art"><span class="big swap" id="dc-big" style="background-image:url('/img/clawd/clawd-working-building.gif')"></span><span class="dot" id="dc-small"></span></div>
-          <div style="min-width:0">
-            <div class="dcard-name">Claude Code</div>
-            <div class="dcard-line swap" id="dc-details">Working in claude-rpc</div>
-            <div class="dcard-line dim swap" id="dc-state">Edit · src/heatmap.js · 48.2k tokens</div>
-            <div class="dcard-time" id="dc-time">00:14:32 elapsed</div>
-          </div>
+    <div>
+      <div class="dc pop"><p>Current activity</p><div class="act"><div class="hd"><span>Playing</span><i aria-hidden="true"></i></div><div class="row"><div class="art" id="mini" data-s="work"></div><div class="t"><b>Claude Code</b><span id="l1"></span><span id="l2"></span><time><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7.5 6h9A5.500 5.500 0 0 1 22 11.500l.6 5a2.600 2.600 0 0 1-4.700 1.800L15.800 15.500H8.200l-2.100 2.800a2.600 2.600 0 0 1-4.700-1.800l.6-5A5.500 5.500 0 0 1 7.500 6zM7 9v1.500H5.500v2H7V14h2v-1.500h1.500v-2H9V9H7zm9 0a1.200 1.200 0 1 0 0 2.400A1.200 1.200 0 0 0 16 9zm2.200 2.600a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400z"/></svg><span id="tm">17:31:49</span></time></div></div></div></div>
+      <div class="try">
+        <div class="seg" role="group" aria-label="What Claude is doing">
+          <button data-go="work" aria-pressed="true">Working</button><button data-go="think" aria-pressed="false">Thinking</button><button data-go="wait" aria-pressed="false">Waiting</button><button data-go="idle" aria-pressed="false">Idle</button>
         </div>
-        <div class="dcard-btn">View on GitHub</div>
+        <div class="who">
+          <label><span class="vh">Project name</span><input class="px" id="proj" maxlength="40" placeholder="Your project name" autocomplete="off"></label>
+          <label><span class="vh">Model</span><select class="px" id="model"><option>Opus 5.6</option><option>Fable 5.2</option><option>Sonnet 5.6</option><option>Haiku 5.5</option></select></label>
+        </div>
       </div>
-      <div class="caption" id="preview-explain">while a tool is running: project, tool, file, live tokens</div>
     </div>
   </div>
+  <div class="clawd" id="big" data-s="work"></div>
 </header>
 
-<!-- ─────────────────────────────────────────────────── FILM -->
-<section id="film">
-  <span class="kicker">34 seconds</span>
-  <h2>see it move.</h2>
-  <div class="film-wrap">
-    <div class="film-polaroid">
-      <video id="launch-film" poster="/img/launch-poster.jpg" muted loop playsinline preload="none"
-             data-src="/img/launch.mp4?v=3"
-             width="1920" height="1080" aria-label="34-second tour: Claude Code driving the live Discord card, ship celebrations, the README heatmap card, Claude Wrapped, the GitHub-verified leaderboard, live community totals, and the one-line install"></video>
-      <div class="film-caption">the whole thing, no sound needed · <a href="/img/launch.mp4?v=3" download>grab the mp4</a></div>
+<main>
+<section class="band b1"><div class="in share">
+  <div>
+    <h2>Post your link and it shows your numbers</h2>
+    <p class="lead">Every public profile and every Wrapped gets its own animated card, made from that person’s stats and GitHub picture.</p>
+    <ul>
+      <li><b>Profile</b>Tokens, hours, streak and your last year as a heatmap.</li>
+      <li><b>Wrapped</b>Your year with Claude Code as a story you can send.</li>
+      <li><b>README card</b>Paste it once. It keeps itself up to date.</li>
+    </ul>
+    <p style="margin-top:28px"><a class="btn go" href="/u/rar-file">See a real profile</a></p>
+  </div>
+  <div class="dc unf">
+    <a href="/u/rar-file">https://claude-rpc.com/u/rar-file</a>
+    <div class="ce" style="--tint:#2bb0b5">
+      <div class="sec"><div><h4><a href="/u/rar-file">rar-file</a></h4>on Claude Code<pre>npx claude-rpc@latest setup</pre></div><img src="https://avatars.githubusercontent.com/rar-file?size=176" width="72" height="72" alt=""></div>
+      <img class="gif" src="/preview/u/rar-file.gif" width="800" height="420" alt="The animated card, with the crab typing on a beach next to rar-file’s tokens, hours, streak and heatmap">
+      <div class="bt"><a href="/u/rar-file">See the profile</a><a href="/leaderboard">Leaderboard</a></div>
     </div>
   </div>
-</section>
-<style>
-  #film { text-align: center; }
-  .film-wrap { display: flex; justify-content: center; margin-top: 34px; }
-  .film-polaroid {
-    background: #fbf7ee; padding: 12px 12px 8px; border-radius: 16px; position: relative;
-    box-shadow: var(--shadow-lg); max-width: 960px; border: 1px solid var(--line);
-  }
-  .film-polaroid video { width: 100%; height: auto; border-radius: 10px; display: block; }
-  .film-caption { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.78rem; color: var(--ink-mute, #6b6357); padding: 10px 2px 4px; }
-  .film-caption a { color: var(--rust-3, #b8552f); }
-</style>
+</div></section>
 
-<!-- ─────────────────────────────────────────────────── DOWNLOAD -->
-<section id="download">
-  <span class="kicker">grab the binary</span>
-  <h2>one file. drop it anywhere.</h2>
-  <p class="lead">
-    Built with Node SEA: the CLI is a single executable with Node baked in. No
-    runtime install, no <code>npm install</code>, no PATH gymnastics. The desktop
-    app bundles the same binary plus a config GUI.
-  </p>
-
-  <div class="downloads">
-    <div class="dl-card" data-os="win" id="dl-win">
-      <div class="dl-os-row">
-        <span class="dl-os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M0 3.5L9.7 2.2v9.5H0V3.5zm0 17l9.7 1.3v-9.4H0V20.5zM10.8 11.7H24V0L10.8 1.8v9.9zm0 1.2v9.6L24 24V12.9H10.8z"/></svg></span>
-        <span class="dl-os-name">windows</span>
-      </div>
-      <div class="dl-detail">NSIS installer with auto-update, or a portable <code>.exe</code> you can drop on a USB stick. Unsigned (solo project). If SmartScreen warns, it's <em>More info → Run anyway</em>.</div>
-      <div class="dl-meta">x64 <span class="pipe">·</span> <span id="size-win">~45 MB</span></div>
-      <a class="btn rust" id="dl-win-primary" href="https://github.com/rar-file/claude-rpc/releases/latest">
-        get .exe installer <span class="arrow">→</span>
-      </a>
-      <a class="alt" id="dl-win-portable" href="https://github.com/rar-file/claude-rpc/releases/latest">or the portable build</a>
-    </div>
-
-    <div class="dl-card" data-os="mac" id="dl-mac">
-      <div class="dl-os-row">
-        <span class="dl-os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.7 17.6c-.3.7-.6 1.3-1.1 1.9-.6.8-1.1 1.4-1.5 1.7-.7.6-1.4.9-2.2.9-.6 0-1.3-.2-2.1-.5-.8-.3-1.6-.5-2.2-.5-.7 0-1.5.2-2.3.5-.8.3-1.5.5-2 .5-.8 0-1.5-.3-2.3-.9-.4-.3-1-.9-1.6-1.7-.7-.9-1.3-1.9-1.8-3.1-.5-1.3-.7-2.5-.7-3.7 0-1.4.3-2.6.9-3.6.5-.8 1.1-1.4 2-1.9.8-.5 1.7-.7 2.7-.7.7 0 1.5.2 2.5.6.9.4 1.6.6 1.9.6.2 0 1-.2 2.2-.7 1.2-.4 2.2-.6 3-.5 2.3.2 4 1.1 5.1 2.7-2 1.2-3 2.9-3 5.1 0 1.7.6 3.1 1.9 4.3.6.5 1.2.9 2 1.2-.2.5-.4.9-.5 1.3zM14.7 0c0 1-.4 2-1.1 2.9-.9 1.1-2 1.7-3.2 1.6 0-1 .4-2 1.1-2.9.4-.4.8-.8 1.4-1.1.6-.3 1.1-.5 1.6-.5.1 0 .1 0 .2 0z"/></svg></span>
-        <span class="dl-os-name">macos</span>
-      </div>
-      <div class="dl-detail">Apple Silicon <code>.dmg</code>. Unsigned (solo project) &mdash; on first open use System Settings &rarr; Privacy &amp; Security &rarr; <em>Open Anyway</em>, or <code>xattr -cr "/Applications/Claude RPC.app"</code>.</div>
-      <div class="dl-meta">arm64 <span class="pipe">·</span> <span id="size-mac">~95 MB</span></div>
-      <a class="btn rust" id="dl-mac-primary" href="https://github.com/rar-file/claude-rpc/releases/latest">
-        get .dmg <span class="arrow">→</span>
-      </a>
-      <a class="alt" href="https://github.com/rar-file/claude-rpc#install">intel? build from source</a>
-    </div>
-
-    <div class="dl-card" data-os="vscode" id="dl-vscode">
-      <div class="dl-os-row">
-        <span class="dl-os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.15 2.587L18.21.539a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"/></svg></span>
-        <span class="dl-os-name">vs code</span>
-      </div>
-      <div class="dl-detail">Status bar companion: live Claude status in the editor, pause the Discord card, open the dashboard. Pairs with the CLI.</div>
-      <div class="dl-meta">marketplace <span class="pipe">·</span> 10 KB</div>
-      <a class="btn rust" href="https://marketplace.visualstudio.com/items?itemName=rarfile.claude-rpc-presence">
-        get the extension <span class="arrow">→</span>
-      </a>
-      <a class="alt" href="https://github.com/rar-file/claude-rpc/tree/main/vscode-extension">or read the source</a>
-    </div>
-
-    <div class="dl-card" data-os="src" id="dl-src">
-      <div class="dl-os-row">
-        <span class="dl-os-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
-        <span class="dl-os-name">from source</span>
-      </div>
-      <div class="dl-detail">Any OS with Node 18+. <code>git clone</code>, <code>npm install</code>, <code>npm link</code>. Linux / *BSD / WSL.</div>
-      <div class="dl-meta">node 18+ <span class="pipe">·</span> any arch</div>
-      <a class="btn" href="https://github.com/rar-file/claude-rpc#install">
-        install guide <span class="arrow">→</span>
-      </a>
-      <a class="alt" href="https://github.com/rar-file/claude-rpc">github.com/rar-file/claude-rpc</a>
-    </div>
-
-    <div class="dl-card" data-os="plugin" id="dl-plugin">
-      <div class="dl-os-row">
-        <span class="dl-os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7s2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></svg></span>
-        <span class="dl-os-name">claude code</span>
-      </div>
-      <div class="dl-detail">Install from inside Claude Code: <code>/plugin marketplace add rar-file/claude-rpc</code>. A thin plugin that runs the same <code>npx claude-rpc@latest setup</code> for you, then gets out of the way.</div>
-      <div class="dl-meta">plugin <span class="pipe">·</span> macOS / Linux / WSL</div>
-      <a class="btn" href="https://github.com/rar-file/claude-rpc/tree/main/plugin">
-        plugin guide <span class="arrow">→</span>
-      </a>
-      <a class="alt" href="https://github.com/rar-file/claude-rpc/tree/main/plugin">browse the plugin source</a>
-    </div>
-
-    <div class="dl-card" data-os="term" id="dl-term">
-      <div class="dl-os-row">
-        <span class="dl-os-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
-        <span class="dl-os-name">terminal</span>
-      </div>
-      <div class="dl-detail">Homebrew tap, or the installer script that detects Node and falls back to a prebuilt binary: <code>brew install rar-file/claude-rpc/claude-rpc</code> &middot; <code>curl -fsSL claude-rpc.com/install | sh</code></div>
-      <div class="dl-meta">brew <span class="pipe">·</span> curl <span class="pipe">·</span> macOS / Linux</div>
-      <a class="btn" href="https://github.com/rar-file/claude-rpc#install">
-        install guide <span class="arrow">→</span>
-      </a>
-      <a class="alt" href="/install">read install.sh before piping it</a>
-    </div>
+<section class="band b2" id="stats"><div class="in">
+  <h2>Your whole history, on your own computer</h2>
+  <p class="lead">claude-rpc reads the transcripts Claude Code already keeps, so your stats start full, not empty. These are rar-file’s real numbers.</p>
+  <div class="hist"><div class="stats"><div><b data-n="tokens">68.5B</b>tokens</div><div><b data-n="hours">648</b>hours</div><div><b data-n="sessions">244</b>sessions</div><div><b data-n="run">52</b>days in a row at best</div></div>
+  <figure><div class="heat" id="heat" role="img" aria-label="Heatmap of the last 14 weeks, one square per day"></div><figcaption>The last 14 weeks, one square a day. Yellow days are the busiest.</figcaption></figure></div>
+  <div class="lines">
+    <div><code>claude-rpc serve</code>A dashboard in your browser that updates as you work.</div>
+    <div><code>claude-rpc recap</code>What you did yesterday, ready to paste into standup.</div>
+    <div><code>claude-rpc projects</code>Every project ranked by the time you gave it.</div>
+    <div><code>claude-rpc usage</code>How much of your plan’s session and weekly limit is gone.</div>
+    <div><code>claude-rpc wrapped</code>Your year in review, animated.</div>
+    <div><code>claude-rpc settings</code>Change what the card says, with a live preview.</div>
   </div>
+</div></section>
 
-</section>
-
-<!-- ─────────────────────────────────────────────────── FEATURES -->
-<section id="features">
-  <span class="kicker">beyond the card</span>
-  <h2>it's also a personal dashboard for your claude history.</h2>
-  <p class="lead">
-    Every aggregate below is computed locally by walking
-    <code>~/.claude/projects</code>. Incremental, cached, no telemetry, no
-    network beyond the discord IPC itself.
-  </p>
-
-  <div class="features">
-    <div class="feature wide clawd">
-      <h3>all-time aggregates</h3>
-      <p>Hours, prompts, tokens, sessions, streaks, hotspot files, lines added/removed, languages, bash commands, web domains, subagent runs &mdash; pulled from your transcripts and cached at <code>~/.claude-rpc/aggregate.json</code>.</p>
-      <img src="/img/clawd/clawd-working-typing.gif" alt="clawd typing" />
-    </div>
-    <div class="feature tall">
-      <h3>cost estimate</h3>
-      <p>Per-model spend (Fable / Opus / Sonnet / Haiku) at public list prices. Edit one file to override.</p>
-      <span class="stub">src/pricing.js</span>
-    </div>
-
-    <div class="feature tall">
-      <h3>cli &amp; tui</h3>
-      <p>Heatmap, hour histogram, top tools / files / projects / languages.</p>
-      <span class="stub">$ claude-rpc status</span>
-    </div>
-    <div class="feature tall">
-      <h3>local web dashboard</h3>
-      <p>SSE-pushed updates, range selector (7d/30d/90d/1y/all), day-detail modal, project drilldown.</p>
-      <span class="stub">$ claude-rpc serve · :47474</span>
-    </div>
-    <div class="feature tall">
-      <h3>live readme cards</h3>
-      <p>A stats card with a 12-month heatmap, plus badges. Paste once and it refreshes itself. <code>claude-rpc statcards</code> prints the markdown, or saves a PNG.</p>
-      <span class="stub"><a href="/examples/stats-heatmap.svg">see an example →</a></span>
-    </div>
-
-    <div class="feature med">
-      <h3>settings in your browser</h3>
-      <p><code>claude-rpc settings</code>: edit what the card says for each status with a live preview, start and stop the daemon, and set each project to public, name only or hidden.</p>
-    </div>
-    <div class="feature med clawd">
-      <h3>auto-generated insights</h3>
-      <p><code>claude-rpc insights</code> prints 3&ndash;5 contextual lines about your week &mdash; trend, peak weekday, hotspot, cost pace, streak progress. Useful for stand-ups, useful for self-awareness, useful for nothing &mdash; up to you.</p>
-      <img src="/img/clawd/clawd-sleeping.gif" alt="clawd sleeping" />
-    </div>
+<section class="band b3" id="privacy"><div class="in">
+  <h2>What leaves your computer</h2>
+  <p class="lead">Discord gets the card. The project gets anonymous counts every 30 minutes, on by default, and one command stops them.</p>
+  <div class="two px">
+    <div><h3>Sent</h3><ul><li>How many new sessions and tokens</li><li>claude-rpc, Claude Code and Node versions</li><li>Mac, Windows or Linux, and how you installed it</li><li>Which claude-rpc commands you used in the last 7 days</li><li>Restart, disconnect and error counts, and how the last update went</li><li>A random ID, so nothing is counted twice</li></ul></div>
+    <div><h3>Not sent</h3><ul><li>Your prompts or Claude’s replies</li><li>Your code, file names or folder paths</li><li>Project and repository names</li><li>Which models you use, or what they cost</li><li>Your username or your computer’s name</li></ul></div>
   </div>
-</section>
+  <p class="lead">Public profiles and Wrapped stay off until you publish one. Publishing shares the stats you see on it, and Wrapped includes project names.</p>
+  <p style="margin-top:14px">It also checks npm for new versions, and asks Anthropic for your plan usage with the login Claude Code already has.</p>
+  <div class="off"><p><code>claude-rpc community off</code> stops the counts.</p><p><code>claude-rpc private</code> hides the folder you’re in from Discord.</p><p><a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Every request it makes</a></p></div>
+</div></section>
 
-<!-- ─────────────────────────────────────────────────── HOW -->
-<section id="how">
-  <span class="kicker">architecture</span>
-  <h2>three small pieces, glued by json files.</h2>
-  <p class="lead">
-    No database, no message bus, no background polling when claude code isn't
-    running. The file-based IPC is intentional. It makes the whole system
-    inspectable with <code>cat</code> and <code>jq</code>.
-  </p>
-
-  <div class="how">
-    <div class="step">
-      <div class="num">01</div>
-      <h3>hook</h3>
-      <p>Claude fires lifecycle events. Each one runs a tiny script that updates a shared state file.</p>
-      <span class="path">~/.claude/settings.json</span>
-    </div>
-    <svg class="arrow-between a1" viewBox="0 0 60 40" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M5 20 C 20 8, 40 32, 55 20" />
-      <path d="M48 14 L 55 20 L 48 26" />
-    </svg>
-    <div class="step">
-      <div class="num">02</div>
-      <h3>daemon</h3>
-      <p>Long-running. Connects to discord's local IPC. Watches the state file, builds the card, pushes a frame.</p>
-      <span class="path">src/daemon.js</span>
-    </div>
-    <svg class="arrow-between a2" viewBox="0 0 60 40" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M5 22 C 22 30, 38 10, 55 18" />
-      <path d="M48 12 L 55 18 L 48 24" />
-    </svg>
-    <div class="step">
-      <div class="num">03</div>
-      <h3>scanner</h3>
-      <p>Walks transcripts incrementally for the lifetime aggregates. Feeds the dashboards and the idle rotation frames.</p>
-      <span class="path">~/.claude-rpc/aggregate.json</span>
-    </div>
-  </div>
-</section>
-
-<!-- ─────────────────────────────────────────────────── CHANGELOG -->
-<section id="log">
-  <span class="kicker">building in public</span>
-  <h2>the recent history.</h2>
-  <p class="lead">
-    Shipping small. Each release tag is a real artifact you can download:
-    no nightlies, no marketing-driven version numbers. Read the source on
-    your way through.
-  </p>
-
-  <div class="changelog">
-    <div class="changelog-head">
-      <div class="ttl">changelog</div>
-      <div class="meta" id="changelog-meta">latest first · <a href="https://github.com/rar-file/claude-rpc/releases">all releases →</a></div>
-    </div>
-    <ul id="changelog-list">
+<section class="band b4" id="changelog"><div class="in new">
+  <div><h2>What’s new</h2><p style="margin-top:14px"><a href="https://github.com/rar-file/claude-rpc/releases">Every release</a></p></div>
+  <ul id="changelog-list">
       <li><span class="v">v2.0.2</span> <span class="note">Sessions opened before setup or a hook repair now show on Discord without restarting Claude Code, and updates install about 2 hours after a release instead of up to 12.</span></li>
       <li><span class="v">v2.0.1</span> <span class="note">Fixes itself: broken hooks, a stopped daemon and a stuck Discord connection now recover on their own, and Windows setup works from any install path.</span></li>
       <li><span class="v">v2.0.0</span> <span class="note">2.0: handles an unresponsive Discord properly, detects Claude Code more reliably, never overwrites a corrupt settings file, and fixes desktop-app updates. Nothing to migrate.</span></li>
@@ -837,266 +251,57 @@
       <li><span class="v">v1.1.0</span> <span class="note"><code>claude-rpc recap</code>, the standup answer: yesterday's projects, ships, churn, and cost in one paste-ready summary.</span></li>
       <li><span class="v">v1.0.3</span> <span class="note">the project moved home to <strong>claude-rpc.com</strong>.</span></li>
       <li><span class="v">v1.0.1</span> <span class="note">first stable release. The public surface is now a semver-governed contract. See <code>VERSIONING.md</code>.</span></li>
-    </ul>
-  </div>
-</section>
+  </ul>
+</div></section>
 
-<!-- ─────────────────────────────────────────────────── FINAL CTA -->
-<section>
-  <div class="final-cta">
-    <h2>get it on your profile in two minutes.</h2>
-    <p class="lead">
-      Download, run <code style="background:rgba(255,255,255,0.12); border-color:rgba(255,255,255,0.2); color:var(--paper);">claude-rpc setup</code>,
-      and you're done. It wires the hooks, starts the daemon, and asks once whether to connect GitHub for the leaderboard.
-    </p>
-    <div class="cta-row">
-      <a class="btn cream" href="https://github.com/rar-file/claude-rpc/releases/latest">
-        download latest release <span class="arrow">→</span>
-      </a>
-      <a class="btn" style="background:transparent; color:var(--paper); border-color:var(--paper);" href="/docs">
-        quick start docs
-      </a>
-    </div>
-  </div>
-</section>
+<section class="band b4 last"><div class="in end">
+  <div><h2>Put it on your profile</h2><p class="lead">One command, then open Claude Code. You need the Discord desktop app running.<span id="total" hidden></span></p><div class="install px"></div></div>
+  <div class="clawd" data-s="idle"></div>
+</div></section>
+</main>
 
-<footer>
-  <div class="left">
-    <div class="made">
-      built by <a href="https://github.com/rar-file">archer</a> · MIT
-    </div>
-    <div style="margin-top: 6px; font-size: 0.78rem; color: var(--ink-faint);">
-      no analytics, no cookies. this page fetches the latest release from api.github.com and the live totals from the community worker's /total.json. arrive via a ?ref= (or ?utm_source=) link and it pings the worker's /ref once with just that source name; a localStorage flag stops repeats.
-    </div>
-  </div>
-  <div class="right">
-    <a href="/leaderboard">leaderboard</a>
-    <a href="/wrapped">wrapped</a>
-    <a href="/docs">docs</a>
-    <a href="/blog">posts</a>
-    <a href="/examples">example cards</a>
-    <a href="https://github.com/rar-file/claude-rpc">source</a>
-    <a href="https://github.com/rar-file/claude-rpc/releases">releases</a>
-    <a href="https://github.com/rar-file/claude-rpc/issues">issues</a>
-    <a href="https://claude.com/claude-code">claude code &#8599;</a>
-  </div>
-</footer>
+<!-- site-footer -->
+<footer><div class="in">
+  <a href="/docs">Docs</a>
+  <a href="/examples">Cards</a>
+  <a href="/link">Link a computer</a>
+  <a href="https://github.com/rar-file/claude-rpc/releases">Releases</a>
+  <a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Security</a>
+  <a href="/discord?s=site">Discord</a>
+  <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
+  <p>Free and open source, by rar-file. Not made by Anthropic or Discord. The crab drawings are edited from <a href="https://github.com/rullerzhou-afk/clawd-on-desk">Clawd on Desk</a> by rullerzhou-afk, and Clawd is Anthropic’s character.</p>
+</div></footer>
+<!-- /site-footer -->
 
-</div>
-
+<script src="/site.js"></script>
 <script>
-  // ─── referral beacon ──────────────────────────────────────────────────────
-  // Fire-and-forget: tell the totals worker which surface sent this visitor, so
-  // we can see what's actually working. Source comes from ?ref= (or ?utm_source).
-  // Fired at most once per source per browser (first-touch) — no PII, no cookies,
-  // just an allowlisted per-source counter on the worker side.
-  (function () {
-    try {
-      const q = new URLSearchParams(location.search);
-      const src = (q.get('ref') || q.get('utm_source') || '').toLowerCase().replace(/[^a-z]/g, '');
-      if (!src) return;
-      const flag = 'crpc_ref_' + src;
-      if (localStorage.getItem(flag)) return;
-      localStorage.setItem(flag, '1');
-      new Image().src = 'https://claude-rpc-totals.claude-rpc.workers.dev/ref?s=' + encodeURIComponent(src);
-    } catch (_) { /* private mode / blocked storage — skip silently */ }
-  })();
-
-  // ─── reveal on scroll ────────────────────────────────────────────────────
-  document.querySelectorAll('section, .hero').forEach(s => s.classList.add('reveal'));
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (e.isIntersecting) { e.target.classList.add('shown'); io.unobserve(e.target); }
-    }
-  }, { rootMargin: '0px 0px -10% 0px', threshold: 0.05 });
-  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
-
-  // ─── OS detection ────────────────────────────────────────────────────────
-  const ua = (navigator.userAgent || '').toLowerCase();
-  const plat = (navigator.platform || '').toLowerCase();
-  // iPhone/iPad UAs say "like Mac OS X", and iPadOS requests the desktop site
-  // as a touch-capable "Macintosh". Neither can run the .dmg, so they get the
-  // install guide like any other non-desktop OS.
-  const ios = /iphone|ipad|ipod/.test(ua) || (/mac/.test(plat) && navigator.maxTouchPoints > 1);
-  let os = 'src';
-  if (/windows|win64|win32/.test(ua) || /win/.test(plat)) os = 'win';
-  else if (!ios && (/mac|darwin/.test(ua) || /mac/.test(plat))) os = 'mac';
-  document.getElementById('dl-' + os)?.classList.add('active');
-
-  const primaryLabels = {
-    win: { label: 'download for windows', sub: '.exe installer' },
-    mac: { label: 'download for macos',   sub: '.dmg · arm64' },
-    src: { label: 'read install guide',   sub: 'any os · node 18+' },
+{
+  const go = beach(document.getElementById('hero'), { castle: .2, sun: innerWidth < 960 ? .86 : .56 });
+  const $ = (i) => document.getElementById(i), proj = $('proj'), model = $('model');
+  const LINE = {
+    work: (p, m) => ['Working in ' + p, 'Edit · heatmap.js · 191.37M tokens'],
+    think: (p, m) => ['Thinking in ' + p, m + ' · 171 prompts · 191.37M tokens'],
+    wait: (p, m) => ['Waiting on you · ' + p, m + ' · 171 prompts'],
+    idle: (p, m) => ['Idle in ' + p, m + ' · 3.4h today'],
   };
-  const cta = document.getElementById('primary-cta');
-  document.getElementById('primary-cta-label').textContent = primaryLabels[os].label;
-  document.getElementById('primary-cta-sub').textContent = primaryLabels[os].sub;
-  if (os === 'src') cta.href = '/docs#install';
+  if (!still) ['type', 'alert', 'sleep'].forEach((n) => { new Image().src = `/img/beach/clawd-${n}.gif`; });
+  let at = 'work', secs = 63109;
+  const text = () => { const [a, b] = LINE[at](proj.value.trim() || 'claude-rpc', model.value); $('l1').textContent = a; $('l2').textContent = b; };
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
+    at = b.dataset.go; go(at); $('big').dataset.s = $('mini').dataset.s = at; text();
+    document.querySelectorAll('[data-go]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+  }));
+  proj.addEventListener('input', text); model.addEventListener('change', text); text();
+  setInterval(() => { secs++; $('tm').textContent = [secs / 3600, secs / 60 % 60, secs % 60].map((v, i) => String(Math.floor(v)).padStart(i && 2, '0')).join(':'); }, 1000);
 
-  // ─── copy install ────────────────────────────────────────────────────────
-  const copyBtn = document.getElementById('copy-btn');
-  const installCmd = document.getElementById('install-cmd');
-  copyBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(installCmd.textContent.trim());
-      copyBtn.textContent = 'copied';
-      copyBtn.classList.add('copied');
-      setTimeout(() => { copyBtn.textContent = 'copy'; copyBtn.classList.remove('copied'); }, 1600);
-    } catch {
-      copyBtn.textContent = 'press ⌘c';
-      setTimeout(() => { copyBtn.textContent = 'copy'; }, 1600);
-    }
-  });
-
-  // ─── fetch latest release ───────────────────────────────────────────────
-  function fmtBytes(n) {
-    if (!n) return '';
-    const mb = n / (1024 * 1024);
-    return mb >= 1 ? `${mb.toFixed(1)} MB` : `${(n / 1024).toFixed(0)} KB`;
-  }
-  function fmtDate(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d)) return '';
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  }
-  // First non-empty, non-heading line of a release body, trimmed to a short summary.
-  function summarizeBody(body) {
-    if (!body) return '';
-    const line = body
-      .split(/\r?\n/)
-      .map(s => s.trim())
-      .find(s => s && !/^#{1,6}\s/.test(s) && !/^\*\*[A-Za-z].*\*\*$/.test(s));
-    if (!line) return '';
-    // strip leading markdown list / bold markers, collapse inline emphasis
-    let s = line.replace(/^[-*]\s+/, '').replace(/\*\*/g, '').replace(/`/g, '');
-    if (s.length > 160) s = s.slice(0, 157).replace(/\s+\S*$/, '') + '…';
-    return s;
-  }
-  function applyAssets(data) {
-    if (!data) return;
-    const assets = data.assets || [];
-    const pick = (re) => assets.find(a => re.test(a.name));
-    const winSetup    = pick(/-setup\.exe$/i);
-    const winPortable = pick(/-portable\.exe$/i);
-    const macDmg      = pick(/\.dmg$/i);
-
-    if (data.tag_name) {
-      document.getElementById('nav-version').textContent = data.tag_name;
-    }
-    if (winSetup) {
-      document.getElementById('dl-win-primary').href = winSetup.browser_download_url;
-      document.getElementById('size-win').textContent = fmtBytes(winSetup.size);
-    }
-    if (winPortable) document.getElementById('dl-win-portable').href = winPortable.browser_download_url;
-    if (macDmg) {
-      document.getElementById('dl-mac-primary').href = macDmg.browser_download_url;
-      document.getElementById('size-mac').textContent = fmtBytes(macDmg.size);
-    }
-    if (os === 'win' && winSetup) cta.href = winSetup.browser_download_url;
-    else if (os === 'mac' && macDmg) cta.href = macDmg.browser_download_url;
-  }
-  // One fetch of the newest release: drives the nav version stamp and the
-  // download links + sizes. (The changelog list above is hand-written; this
-  // doesn't touch it.) Falls back gracefully: the hardcoded version stamp and
-  // releases/latest links stay in place if this fails or is empty.
-  async function loadReleases() {
-    try {
-      const r = await fetch('https://api.github.com/repos/rar-file/claude-rpc/releases?per_page=1', {
-        headers: { 'Accept': 'application/vnd.github+json' },
-      });
-      if (!r.ok) return;
-      const list = await r.json();
-      if (!Array.isArray(list) || !list.length) return;
-      // unauthenticated calls never list drafts, so this is the newest
-      // published release
-      applyAssets(list[0]);
-    } catch (_) {}
-  }
-  loadReleases();
-
-  // Lazy film: the 3.1MB mp4 only downloads when the section approaches the
-  // viewport, and it pauses off-screen. Fallback for no-IO browsers: load it.
-  (function lazyFilm() {
-    const v = document.getElementById('launch-film');
-    if (!v) return;
-    const attach = () => { if (!v.src) v.src = v.dataset.src; };
-    if (!('IntersectionObserver' in window)) { attach(); v.play?.().catch(() => {}); return; }
-    new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) { attach(); v.play().catch(() => {}); }
-        else v.pause();
-      }
-    }, { rootMargin: '400px 0px' }).observe(v);
-  })();
-
-  // Same output as src/fmt.js fmtNum (999, 1.5k, 1.50M, 5.26T), so a total
-  // reads the same here as on /community and in the CLI.
-  function fmtNum(n) {
-    n = +n || 0;
-    if (!n) return '0';
-    const neg = n < 0 ? '-' : '';
-    const v = Math.abs(n);
-    if (v < 1000) return neg + Math.round(v);
-    for (const [suf, div, prec] of [['k', 1e3, 1], ['M', 1e6, 2], ['B', 1e9, 2], ['T', 1e12, 2]]) {
-      const s = (v / div).toFixed(prec);
-      if (Number(s) < 1000) return neg + s + suf;
-    }
-    return neg + (v / 1e12).toFixed(2) + 'T';
-  }
-
-  // Live social proof under the hero meta — real numbers from the community
-  // worker (the same endpoint /community reads). Hidden entirely on failure.
-  (async function loadProof() {
-    try {
-      const r = await fetch('https://claude-rpc-totals.claude-rpc.workers.dev/total.json');
-      if (!r.ok) return;
-      const d = await r.json();
-      if (!d || !d.sessions) return;
-      document.getElementById('proof-line').textContent =
-        `${Number(d.sessions).toLocaleString('en-US')} sessions · ${fmtNum(d.tokens)} tokens tracked across the community`;
-      document.getElementById('hero-proof').style.display = '';
-    } catch { /* offline / blocked — say nothing */ }
-  })();
-
-  // ─── hero discord card: cycle states, tick the timer ─────────────────
-  const STATES = [
-    { details: 'Working in claude-rpc',       state: 'Edit · src/heatmap.js · 48.2k tokens', img: 'clawd-working-building', dot: '#43b581', lbl: 'while a tool is running: project, tool, file, live tokens' },
-    { details: 'Thinking in claude-rpc',      state: 'Opus 5.5 · 14 prompts · 61.0k tokens', img: 'clawd-working-typing',   dot: '#f0b232', lbl: 'between your prompt and the first tool call' },
-    { details: 'Waiting on you · claude-rpc', state: 'Opus 5.5 · permission needed',          img: 'clawd-notification',     dot: '#f23f43', lbl: 'claude needs you, visible from any window or your phone' },
-    { details: '23-day streak',               state: 'Day 53 · 1,284 sessions',               img: 'clawd-sleeping',         dot: '#5865f2', lbl: 'idle: lifetime stats rotate through instead' },
-  ];
-  STATES.forEach((s) => { new Image().src = `/img/clawd/${s.img}.gif`; });
-  const dcDetails = document.getElementById('dc-details');
-  const dcState   = document.getElementById('dc-state');
-  const dcBig     = document.getElementById('dc-big');
-  const dcSmall   = document.getElementById('dc-small');
-  const explain   = document.getElementById('preview-explain');
-  const swaps     = [dcDetails, dcState, dcBig, explain];
-  let si = 0;
-  setInterval(() => {
-    si = (si + 1) % STATES.length;
-    const s = STATES[si];
-    swaps.forEach((el) => el.classList.add('out'));
-    dcSmall.style.background = s.dot;
-    setTimeout(() => {
-      dcDetails.textContent = s.details;
-      dcState.textContent = s.state;
-      dcBig.style.backgroundImage = `url('/img/clawd/${s.img}.gif')`;
-      explain.textContent = s.lbl;
-      swaps.forEach((el) => el.classList.remove('out'));
-    }, 220);
-  }, 3200);
-
-  const dcTime = document.getElementById('dc-time');
-  const startMs = Date.now() - (14 * 60 + 32) * 1000;
-  setInterval(() => {
-    const s = Math.floor((Date.now() - startMs) / 1000);
-    const hh = String(Math.floor(s / 3600)).padStart(2, '0');
-    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-    const ss = String(s % 60).padStart(2, '0');
-    dcTime.textContent = `${hh}:${mm}:${ss} elapsed`;
-  }, 1000);
+  // The numbers above are a fallback. These are today's.
+  getJson('/profile?handle=rar-file').then(({ profile: p, year }) => {
+    const v = { tokens: short(p.tokens), hours: count(p.activeMs / 36e5), sessions: count(p.sessions), run: year && year.longestRun };
+    document.querySelectorAll('[data-n]').forEach((e) => { if (v[e.dataset.n]) e.textContent = v[e.dataset.n]; });
+    if (year) heat($('heat'), year, 14); else $('heat').closest('figure').hidden = true;
+  }).catch(() => { $('heat').closest('figure').hidden = true; });
+  getJson('/total.json').then((d) => { if (d.sessions) { $('total').textContent = ` So far it has counted ${short(d.tokens)} tokens for everyone using it.`; $('total').hidden = false; } }).catch(() => {});
+}
 </script>
 </body>
 </html>
