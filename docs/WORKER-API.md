@@ -120,6 +120,19 @@ unfurls, READMEs, and Discord embeds. Always returns an SVG; unknown handle or
 unpublished year renders a neutral placeholder. Cache: `max-age=300` (`60`
 placeholder).
 
+### `GET /preview/u/<handle>` &nbsp;·&nbsp; `GET /preview/wrapped/<handle>?year=<y>`
+The page a chat app reads to preview a link. `vercel.json` sends link crawlers
+(Discord, X, Slack, WhatsApp and others) here from `claude-rpc.com/u/<handle>`
+and `/wrapped/<handle>`; browsers get the normal page. Holds a Discord
+[component embed](https://docs.discord.com/developers/link-previews/component-embeds)
+plus `og:` tags for everyone else. A GitHub picture appears for verified
+profiles only. An unknown handle previews claude-rpc itself, with status `200`.
+Never cached, because it answers at the same address as the normal page.
+
+### `GET /preview/u/<handle>.gif` &nbsp;·&nbsp; `GET /preview/wrapped/<handle>.gif?year=<y>`
+The animated picture on that preview (800×420, about 40KB). An unknown handle
+gets a `302` to the home page's picture. Cache: `max-age=3600`.
+
 ### `GET /profile?handle=<handle>`
 A single public profile (powers the `/u/<handle>` pages on the site).
 
@@ -134,10 +147,20 @@ Response:
     "verified": true,
     "tokens": 0, "sessions": 0, "activeMs": 0, "streak": 0
   },
+  "year": {
+    "end": "2026-12-25",
+    "levels": "0012304…",
+    "busiest": { "date": "2026-10-14", "value": 6540000000 },
+    "longestRun": 52,
+    "bestWeekday": "Wednesday"
+  },
   "ts": 1718600000000
 }
 ```
-`404` if the handle is unknown. `githubUser` is only ever present on `verified`
+`year` is what `/heatmap/<handle>.svg` draws, as data: one digit (0 to 4) per
+day, oldest first, the last one on `end`, plus the facts `/stats` prints. It is
+`null` until a machine has synced its days. The token count of each day is not
+included. `404` if the handle is unknown. `githubUser` is only ever present on `verified`
 rows. The internal per-machine map is never exposed. Cache: `max-age=60`.
 
 ### `GET /leaderboard?metric=<m>&limit=<n>`
@@ -204,7 +227,7 @@ scoped per route.
 | Route | Body (key fields) | What it does |
 | ----- | ----------------- | ------------ |
 | `POST /report` | `instanceId`, `sessionsDelta`, `tokensDelta`, `version`, `osFamily`, `install?`, `upd?`, `feat?`, `h?`, `node?` | Add anonymous community deltas. This is the **entire telemetry payload** — see [`validateReport`](../worker/src/index.js) and [`SECURITY.md`](../SECURITY.md). |
-| `POST /profile` | `instanceId`, `handle`, `tokens?`, `sessions?`, `activeMs?`, `streak?`, `displayName?`, `daily?`, `version`, `osFamily` | Upsert a public leaderboard profile (absolute totals, clamped). `verified`/`githubUser` are set only by the verify/link flow, never the client. `daily` is `{ end: 'YYYY-MM-DD', tokens: number[], activeMin: number[] }` (oldest → newest, ≤371 days, last value = `end`), stored per machine for `/heatmap` and `/stats`. A malformed `daily` is dropped, never a 400. Omitting it keeps the stored series; `null` clears it. Never returned by `GET /profile`. |
+| `POST /profile` | `instanceId`, `handle`, `tokens?`, `sessions?`, `activeMs?`, `streak?`, `displayName?`, `daily?`, `version`, `osFamily` | Upsert a public leaderboard profile (absolute totals, clamped). `verified`/`githubUser` are set only by the verify/link flow, never the client. `daily` is `{ end: 'YYYY-MM-DD', tokens: number[], activeMin: number[] }` (oldest → newest, ≤371 days, last value = `end`), stored per machine for `/heatmap` and `/stats`. A malformed `daily` is dropped, never a 400. Omitting it keeps the stored series; `null` clears it. `GET /profile` returns it only as heatmap levels, never the daily counts. |
 | `POST /wrapped` | `instanceId`, `year`, `wrapped` (allowlisted blob — see `GET /wrapped`) | Publish a Claude Wrapped year-in-review under the caller's published profile handle (403 without one). Opt-in one-shot (`claude-rpc wrapped --publish`); values are clamped, unknown fields dropped. Each machine of a linked identity publishes its own slice: a publish replaces only that machine's slice, and `GET /wrapped` serves the merge of all of them. Returns the public page URL. |
 | `POST /verify/start` | `instanceId`, `githubUser?` | Issue a one-time gist-verification token. |
 | `POST /verify/check` | `instanceId`, optional `gistId`, `resumed`, `pendingSince` | Confirm the token appears in a public gist; grants the verified check (merges into the canonical identity if one exists). With `gistId` the worker reads that gist directly (the CLI always sends it); without it, it falls back to scanning the public gists of the `githubUser` hint given to `/verify/start` (no hint → `422`). `resumed: true` marks a verification completing an earlier consent (the CLI's background retry); the internal `verifiedAt` stamp is then back-dated to `pendingSince` (ms epoch), bounded to [profile `createdAt` − 2 days, now], or to `createdAt` when omitted. |

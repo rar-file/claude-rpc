@@ -42,6 +42,17 @@
   ],
   "rewrites": [
     { "source": "/install", "destination": "/install.sh" },
+    {
+      "source": "/u/:handle",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|LinkedInBot|WhatsApp|TelegramBot|redditbot|Mastodon|Bluesky).*" }],
+      "destination": "https://claude-rpc-totals.claude-rpc.workers.dev/preview/u/:handle"
+    },
+    {
+      "source": "/wrapped/:handle",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|LinkedInBot|WhatsApp|TelegramBot|redditbot|Mastodon|Bluesky).*" }],
+      "destination": "https://claude-rpc-totals.claude-rpc.workers.dev/preview/wrapped/:handle"
+    },
+    { "source": "/preview/:path*", "destination": "https://claude-rpc-totals.claude-rpc.workers.dev/preview/:path*" },
     { "source": "/u/:handle", "destination": "/u" },
     { "source": "/wrapped/:handle", "destination": "/wrapped" }
   ],
