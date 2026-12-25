@@ -12,114 +12,87 @@
 <meta property="og:description" content="claude-rpc is now a Claude Code plugin. Two lines in the editor, and your sessions show up live on Discord. The fifth way to install the same tool." />
 <meta property="og:type" content="article" />
 <meta property="og:url" content="https://claude-rpc.com/blog/now-a-plugin" />
-<meta property="og:image" content="https://claude-rpc.com/img/og-plugin.png" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://claude-rpc.com/img/preview.gif" />
+<meta property="og:image:type" content="image/gif" />
+<meta property="og:image:width" content="800" />
+<meta property="og:image:height" content="420" />
+<meta property="og:image:alt" content="A pixel crab hammering on a beach, with the words: your Claude Code session, live on Discord" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="now you can install it from inside Claude Code" />
 <meta name="twitter:description" content="claude-rpc is now a Claude Code plugin. Two lines in the editor, and your sessions show up live on Discord." />
-<meta name="twitter:image" content="https://claude-rpc.com/img/og-plugin.png" />
+<meta name="twitter:image" content="https://claude-rpc.com/img/preview.gif" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Jersey+10&display=swap" />
 <link rel="icon" type="image/png" href="/img/favicon.png" />
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-<style>
-  :root {
-    --paper: #f4ede0; --paper-2: #ebe2d2; --ink: #2b2722; --ink-mute: #6b6357;
-    --ink-faint: #9a9183; --rust: #d97757; --rust-3: #b8552f; --grass: #5a7d4f;
-    --shadow: 6px 6px 0 rgba(43,39,34,0.12);
-    --font-disp: "Space Grotesk","Inter Tight",system-ui,sans-serif;
-    --font-mono: "JetBrains Mono",ui-monospace,monospace;
-    --font-body: -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--paper); color: var(--ink);
-    font-family: var(--font-body);
-    background-image: radial-gradient(rgba(43,39,34,0.04) 1px, transparent 1px);
-    background-size: 22px 22px;
-    min-height: 100vh; display: flex; flex-direction: column;
-  }
-  .wrap { max-width: 700px; margin: 0 auto; padding: 64px 24px; width: 100%; flex: 1; }
-  a { color: var(--rust-3); }
-  .kicker {
-    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--rust-3);
-  }
-  h1 { font-family: var(--font-disp); font-size: clamp(1.8rem, 4.5vw, 2.7rem); margin: 8px 0 6px; line-height: 1.08; }
-  .date { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-faint); letter-spacing: 0.08em; }
-  .prose { margin-top: 28px; }
-  .prose p { line-height: 1.75; font-size: 1.0rem; }
-  .prose h2 { font-family: var(--font-disp); font-size: 1.3rem; margin: 38px 0 10px; }
-  .prose code {
-    font-family: var(--font-mono); font-size: 0.85em; background: var(--paper-2);
-    border: 1px solid rgba(43,39,34,0.25); padding: 1px 5px;
-  }
-  .prose pre {
-    background: var(--ink); color: var(--paper); border: 1.5px solid var(--ink);
-    box-shadow: var(--shadow); padding: 18px 20px; overflow-x: auto;
-    font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.65;
-  }
-  .prose pre code { background: transparent; border: 0; padding: 0; color: inherit; }
-  .prose ul { line-height: 1.75; }
-  .back { font-family: var(--font-mono); font-size: 0.78rem; display: inline-block; margin-top: 36px; }
-  footer { text-align: center; padding: 28px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-faint); }
-  footer a { color: var(--ink-mute); }
-</style>
+<link rel="stylesheet" href="/site.css" />
 <link rel="stylesheet" href="/nav.css" />
+<style>
+  .prose > * + * { margin-top: 18px; } .prose p, .prose li { font-size: 18px; line-height: 1.7; max-width: none; }
+  .prose h2 { margin-top: 44px; } .prose ul { padding-left: 1.2em; } .prose li + li { margin-top: 8px; } .prose .slab { line-height: 2; }
+  .back { display: inline-block; margin-top: 44px; padding: 10px 0; }
+  .top h1 { font-size: clamp(44px, 5vw, 68px); max-width: 16em; }
+</style>
 </head>
 <body>
 <!-- site-nav -->
-<nav class="site-nav" aria-label="site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
-    <a class="sn-brand" href="/"><img src="/img/favicon.png" alt="" width="26" height="26" /> claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
+    <a class="sn-brand" href="/"><svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
     <div class="sn-links">
-      <a href="/docs">docs</a>
-      <a href="/leaderboard">leaderboard</a>
-      <a href="/community">community</a>
-      <a href="/get?s=site">get claude-rpc</a>
-      <a href="/wrapped">wrapped</a>
-      <a href="/blog" aria-current="page">posts</a>
-      <a href="https://github.com/rar-file/claude-rpc">github ↗</a>
+      <a href="/docs">Docs</a>
+      <a href="/leaderboard">Leaderboard</a>
+      <a href="/wrapped">Wrapped</a>
+      <a href="/community">Community</a>
+      <a href="/blog" aria-current="page">Posts</a>
+      <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
     </div>
-    <a class="sn-cta" href="/#download">install →</a>
+    <a class="sn-cta" href="/#download">Install</a>
   </div>
 </nav>
 <!-- /site-nav -->
-  <main class="wrap">
-    <span class="kicker">posts</span>
-    <h1>now you can install it from inside Claude Code</h1>
-    <span class="date">2026-06-16</span>
 
+<header class="scene top" data-beach="think"><div class="in"><h1>Now you can install it from inside Claude Code</h1><p>16 June 2026</p></div><div class="clawd" data-s="think"></div></header>
+<main class="page"><div class="in narrow">
     <div class="prose">
       <p>As of today, claude-rpc installs as a Claude Code plugin. Open Claude Code and run two lines:</p>
-      <pre><code>/plugin marketplace add rar-file/claude-rpc
-/plugin install claude-rpc@claude-rpc</code></pre>
+      <div class="block px"><pre><code>/plugin marketplace add rar-file/claude-rpc
+/plugin install claude-rpc@claude-rpc</code></pre><button>Copy</button></div>
       <p>That is the whole thing. The Discord card shows up on your next session.</p>
 
-      <h2>if you are new here</h2>
+      <h2>If you are new here</h2>
       <p>claude-rpc is a small Node daemon that takes the lifecycle events Claude Code already fires (session start, each tool call, token counts) and pipes them into the Discord Rich Presence card on your profile. Your friends see what you are building; you get lifetime stats. It is free, open source, has zero runtime dependencies, and I built it solo on weekends.</p>
 
-      <h2>what the plugin actually does</h2>
+      <h2>What the plugin actually does</h2>
       <p>Almost nothing, on purpose. It is one <code>SessionStart</code> hook that runs the same installer you would run by hand (<code>npx claude-rpc@latest setup</code>) once, in the background, then gets out of the way. No second daemon, no model-context cost; Claude Code itself measures the plugin at about zero tokens per session. The real package still does the real work: wiring the hooks, holding Discord's local socket, starting at login. The plugin is just a friendlier front door, and it is four small files if you want to read it first: <a href="https://github.com/rar-file/claude-rpc/tree/main/plugin">the plugin source</a>.</p>
 
-      <h2>why add it if the install is identical</h2>
+      <h2>Why add it if the install is identical</h2>
       <p>Discovery, mostly. The plugin marketplace is a place people already look, and installing from inside the editor is one less context switch than copy-pasting a shell command. It is now the fifth way in: <code>npx</code>, the <code>curl</code> one-liner, Homebrew, the Windows exe, and this. Pick whichever fits your setup. They all land in the same place.</p>
 
-      <h2>the honest part</h2>
+      <h2>The honest part</h2>
       <p>Numbers, because this is a build log: claude-rpc gets a little over seven thousand installs a month. It has, as I write this, seven GitHub stars. I am not going to pretend that gap does not keep me up — but it also means thousands of these cards are quietly running in Discord right now, which is the actual point. If yours is one of them, a <a href="https://github.com/rar-file/claude-rpc">star</a> is the cheapest possible way to tell me it is working. And if you have never tried it, the door has never been easier to open:</p>
-      <pre><code>/plugin marketplace add rar-file/claude-rpc
-/plugin install claude-rpc@claude-rpc</code></pre>
+      <div class="block px"><pre><code>/plugin marketplace add rar-file/claude-rpc
+/plugin install claude-rpc@claude-rpc</code></pre><button>Copy</button></div>
       <p>Source, all five install paths, and a full security write-up: <a href="https://github.com/rar-file/claude-rpc">github.com/rar-file/claude-rpc</a>.</p>
     </div>
+    <a class="back" href="/blog">All posts</a>
+</div></main>
 
-    <a class="back" href="/blog">&larr; all posts</a>
-  </main>
+<!-- site-footer -->
+<footer><div class="in">
+  <a href="/docs">Docs</a>
+  <a href="/examples">Cards</a>
+  <a href="/link">Link a computer</a>
+  <a href="https://github.com/rar-file/claude-rpc/releases">Releases</a>
+  <a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Security</a>
+  <a href="/discord?s=site">Discord</a>
+  <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
+  <p>Free and open source, by rar-file. Not made by Anthropic or Discord. The crab drawings are edited from <a href="https://github.com/rullerzhou-afk/clawd-on-desk">Clawd on Desk</a> by rullerzhou-afk, and Clawd is Anthropic’s character.</p>
+</div></footer>
+<!-- /site-footer -->
 
-  <footer>
-    <a href="/">claude-rpc.com</a> &middot; <a href="/blog">posts</a> &middot; <a href="https://github.com/rar-file/claude-rpc">github</a> &middot; built solo
-  </footer>
+<script src="/site.js"></script>
 </body>
 </html>

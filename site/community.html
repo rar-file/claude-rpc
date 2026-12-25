@@ -12,178 +12,91 @@
 <meta property="og:description" content="Sessions and tokens across everyone running claude-rpc, aggregated anonymously. Join the count: npx claude-rpc@latest setup" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://claude-rpc.com/community" />
-<meta property="og:image" content="https://claude-rpc.com/img/og.png" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://claude-rpc.com/img/preview.gif" />
+<meta property="og:image:type" content="image/gif" />
+<meta property="og:image:width" content="800" />
+<meta property="og:image:height" content="420" />
+<meta property="og:image:alt" content="A pixel crab hammering on a beach, with the words: your Claude Code session, live on Discord" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="claude-rpc · live community totals" />
 <meta name="twitter:description" content="Sessions and tokens across everyone running claude-rpc, aggregated anonymously." />
-<meta name="twitter:image" content="https://claude-rpc.com/img/og.png" />
+<meta name="twitter:image" content="https://claude-rpc.com/img/preview.gif" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Jersey+10&display=swap" />
 <link rel="icon" type="image/png" href="/img/favicon.png" />
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-<style>
-  :root {
-    --paper: #f4ede0; --paper-2: #ebe2d2; --ink: #2b2722; --ink-mute: #6b6357;
-    --ink-faint: #9a9183; --rust: #d97757; --rust-3: #b8552f; --grass: #5a7d4f;
-    --shadow: 6px 6px 0 rgba(43,39,34,0.12);
-    --font-disp: "Space Grotesk","Inter Tight",system-ui,sans-serif;
-    --font-mono: "JetBrains Mono",ui-monospace,monospace;
-    --font-body: -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--paper); color: var(--ink);
-    font-family: var(--font-body);
-    background-image: radial-gradient(rgba(43,39,34,0.04) 1px, transparent 1px);
-    background-size: 22px 22px;
-    min-height: 100vh; display: flex; flex-direction: column;
-  }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 64px 24px; width: 100%; flex: 1; }
-  a { color: var(--rust-3); }
-  .kicker {
-    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--rust-3);
-  }
-  h1 { font-family: var(--font-disp); font-size: clamp(2rem, 5vw, 3.2rem); margin: 8px 0 6px; line-height: 1.05; }
-  .lead { color: var(--ink-mute); max-width: 56ch; font-size: 1.02rem; }
-  .live { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-mute); margin-top: 10px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--grass); box-shadow: 0 0 0 0 rgba(90,125,79,0.5); animation: pulse 2s infinite; }
-  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(90,125,79,.5)} 70%{box-shadow:0 0 0 9px rgba(90,125,79,0)} 100%{box-shadow:0 0 0 0 rgba(90,125,79,0)} }
-
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 40px 0; }
-  @media (max-width: 560px) { .stats { grid-template-columns: 1fr; } }
-  .stat {
-    background: var(--paper-2); border: 1.5px solid var(--ink); box-shadow: var(--shadow);
-    padding: 28px 26px; position: relative; overflow: hidden;
-  }
-  .stat .label { font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-mute); }
-  .stat .num { font-family: var(--font-disp); font-weight: 700; font-size: clamp(2.4rem, 7vw, 3.6rem); line-height: 1; margin-top: 10px; letter-spacing: -0.02em; }
-  .stat .num.rust { color: var(--rust-3); }
-  .stat .sub { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-faint); margin-top: 8px; }
-
-  .section-title { font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-mute); margin: 36px 0 14px; }
-  .refs { display: flex; flex-direction: column; gap: 10px; }
-  .ref-row { display: grid; grid-template-columns: 110px 1fr 56px; align-items: center; gap: 12px; font-family: var(--font-mono); font-size: 0.82rem; }
-  .ref-name { color: var(--ink); }
-  .ref-bar { height: 14px; background: var(--paper-2); border: 1.5px solid var(--ink); position: relative; }
-  .ref-bar > i { display: block; height: 100%; background: var(--rust); }
-  .ref-val { text-align: right; color: var(--ink-mute); }
-
-  .cta { margin-top: 44px; background: var(--ink); color: var(--paper); border: 1.5px solid var(--ink); box-shadow: var(--shadow); padding: 22px 24px; }
-  .cta .cmd { font-family: var(--font-mono); font-size: 0.95rem; }
-  .cta .ps1 { color: var(--rust); }
-  .cta a { color: var(--paper); }
-  footer { text-align: center; padding: 28px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-faint); }
-  footer a { color: var(--ink-mute); }
-</style>
+<link rel="stylesheet" href="/site.css" />
 <link rel="stylesheet" href="/nav.css" />
+<style>
+  .nums { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .nums b { display: block; font: 400 clamp(72px, 14vw, 190px)/.8 var(--disp); color: var(--go); margin-bottom: 10px; }
+  .refs { display: grid; gap: 10px; margin-top: 28px; }
+  .refs div { display: grid; grid-template-columns: 170px minmax(0, 1fr) 64px; gap: 16px; align-items: center; }
+  .refs i { display: block; height: 18px; background: var(--clawd); } .refs span:last-child { text-align: right; font: 400 28px/1 var(--disp); }
+  @media (max-width: 640px) { .nums { grid-template-columns: minmax(0, 1fr); } .refs div { grid-template-columns: 116px minmax(0, 1fr) 48px; gap: 10px; } }
+</style>
 </head>
 <body>
 <!-- site-nav -->
-<nav class="site-nav" aria-label="site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
-    <a class="sn-brand" href="/"><img src="/img/favicon.png" alt="" width="26" height="26" /> claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
+    <a class="sn-brand" href="/"><svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
     <div class="sn-links">
-      <a href="/docs">docs</a>
-      <a href="/leaderboard">leaderboard</a>
-      <a href="/community" aria-current="page">community</a>
-      <a href="/get?s=site">get claude-rpc</a>
-      <a href="/wrapped">wrapped</a>
-      <a href="/blog">posts</a>
-      <a href="https://github.com/rar-file/claude-rpc">github ↗</a>
+      <a href="/docs">Docs</a>
+      <a href="/leaderboard">Leaderboard</a>
+      <a href="/wrapped">Wrapped</a>
+      <a href="/community" aria-current="page">Community</a>
+      <a href="/blog">Posts</a>
+      <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
     </div>
-    <a class="sn-cta" href="/#download">install →</a>
+    <a class="sn-cta" href="/#download">Install</a>
   </div>
 </nav>
 <!-- /site-nav -->
-  <main class="wrap">
-    <span class="kicker">community totals</span>
-    <h1>everyone, building.</h1>
-    <p class="lead">Aggregate counts across everyone running <a href="/">claude-rpc</a> with community totals on. Anonymous: a per-install UUID and two counters, nothing else. Opt out any time with <code>claude-rpc community off</code>.</p>
-    <div class="live"><span class="dot"></span> <span id="updated">loading live totals&hellip;</span></div>
 
-    <div class="stats">
-      <div class="stat">
-        <div class="label">Claude Code sessions</div>
-        <div class="num rust" id="sessions">—</div>
-        <div class="sub">across all opt-in installs</div>
-      </div>
-      <div class="stat">
-        <div class="label">tokens driven</div>
-        <div class="num" id="tokens">—</div>
-        <div class="sub">input + output + cache</div>
-      </div>
-    </div>
+<header class="scene top" data-beach="wait"><div class="in"><h1>Everyone, added up</h1><p>Anonymous counts from everyone who leaves them on.</p></div><div class="clawd" data-s="wait"></div></header>
 
-    <div id="refs-block" hidden>
-      <div class="section-title">how people find claude-rpc</div>
-      <div class="refs" id="refs"></div>
-    </div>
+<main>
+<section class="band b1"><div class="in">
+  <div class="nums"><div><b id="tokens">–</b>tokens</div><div><b id="sessions">–</b>Claude Code sessions</div></div>
+  <p class="lead" id="when" role="status">Loading…</p>
+  <p style="margin-top:20px">Counts are on by default, and <code>claude-rpc community off</code> stops yours. They never include your prompts, code or project names. <a href="/#privacy">Everything that is sent</a></p>
+</div></section>
+<section class="band b2" id="from" hidden><div class="in"><h2>How people find it</h2><div class="refs" id="refs"></div></div></section>
+<section class="band b4"><div class="in end"><div><h2>Join in</h2><p class="lead">One command, then open Claude Code.</p><div class="install px"></div></div><div class="clawd" data-s="idle"></div></div></section>
+</main>
 
-    <div class="cta">
-      <span class="ps1">$</span> <span class="cmd">npx claude-rpc@latest setup</span>
-      &nbsp; <span style="opacity:.7">· join the count.</span> &nbsp;<a href="/">what is this? →</a>
-    </div>
-  </main>
+<!-- site-footer -->
+<footer><div class="in">
+  <a href="/docs">Docs</a>
+  <a href="/examples">Cards</a>
+  <a href="/link">Link a computer</a>
+  <a href="https://github.com/rar-file/claude-rpc/releases">Releases</a>
+  <a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Security</a>
+  <a href="/discord?s=site">Discord</a>
+  <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
+  <p>Free and open source, by rar-file. Not made by Anthropic or Discord. The crab drawings are edited from <a href="https://github.com/rullerzhou-afk/clawd-on-desk">Clawd on Desk</a> by rullerzhou-afk, and Clawd is Anthropic’s character.</p>
+</div></footer>
+<!-- /site-footer -->
 
-  <footer>
-    <a href="/">claude-rpc.com</a> · <a href="/leaderboard">leaderboard</a> · <a href="/wrapped">wrapped</a> · <a href="/docs">docs</a> · <a href="https://github.com/rar-file/claude-rpc">github</a> · built solo
-  </footer>
-
+<script src="/site.js"></script>
 <script>
-  const WORKER = 'https://claude-rpc-totals.claude-rpc.workers.dev';
-  // Same output as src/fmt.js fmtNum: 999, 1.5k, 1.50M, 5.26T.
-  const fmt = (n) => {
-    n = +n || 0;
-    if (!n) return '0';
-    const neg = n < 0 ? '-' : '';
-    const v = Math.abs(n);
-    if (v < 1000) return neg + Math.round(v);
-    for (const [suf, div, prec] of [['k', 1e3, 1], ['M', 1e6, 2], ['B', 1e9, 2], ['T', 1e12, 2]]) {
-      const s = (v / div).toFixed(prec);
-      if (Number(s) < 1000) return neg + s + suf;
-    }
-    return neg + (v / 1e12).toFixed(2) + 'T';
-  };
-  // One label per worker REF_SOURCES entry (worker/src/index.js).
-  const REF_LABELS = {
-    discord: 'Discord card', squad: 'squad invite', vscode: 'VS Code extension',
-    wrapped: 'Claude Wrapped', card: 'shared card',
-    badge: 'README badge', readme: 'README', github: 'GitHub', npm: 'npm',
-    hn: 'Hacker News', reddit: 'Reddit', producthunt: 'Product Hunt',
-    devto: 'dev.to', twitter: 'X / Twitter',
-  };
-
-  async function load() {
-    try {
-      const t = await fetch(WORKER + '/total.json').then((r) => r.json());
-      document.getElementById('sessions').textContent = fmt(t.sessions);
-      document.getElementById('tokens').textContent = fmt(t.tokens);
-      const d = new Date(t.ts || Date.now());
-      document.getElementById('updated').textContent = 'live · updated ' + d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
-    } catch (_) {
-      document.getElementById('updated').textContent = 'totals temporarily unavailable';
-    }
-    try {
-      const r = await fetch(WORKER + '/refs.json').then((x) => x.json());
-      const entries = Object.entries(r.refs || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-      if (!entries.length) return;
-      const max = entries[0][1];
-      const box = document.getElementById('refs');
-      box.innerHTML = entries.map(([k, v]) => `
-        <div class="ref-row">
-          <span class="ref-name">${REF_LABELS[k] || k}</span>
-          <span class="ref-bar"><i style="width:${Math.max(3, Math.round((v / max) * 100))}%"></i></span>
-          <span class="ref-val">${fmt(v)}</span>
-        </div>`).join('');
-      document.getElementById('refs-block').hidden = false;
-    } catch (_) { /* refs optional */ }
-  }
-  load();
+{
+  const $ = (i) => document.getElementById(i);
+  // One label per REF_SOURCES entry in worker/src/index.js.
+  const FROM = { discord: 'Discord card', squad: 'Squad invite', vscode: 'VS Code extension', wrapped: 'Wrapped', card: 'Shared card', badge: 'README badge', readme: 'README', github: 'GitHub', npm: 'npm', hn: 'Hacker News', reddit: 'Reddit', producthunt: 'Product Hunt', devto: 'dev.to', twitter: 'X', get: 'Install page' };
+  getJson('/total.json').then((t) => {
+    $('tokens').textContent = short(t.tokens); $('sessions').textContent = short(t.sessions);
+    $('when').textContent = `Updated ${new Date(t.ts || Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  }).catch(() => { $('when').textContent = 'The totals didn’t load. Try again in a minute.'; });
+  getJson('/refs.json').then(({ refs = {} }) => {
+    const rows = Object.entries(refs).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    $('refs').innerHTML = rows.map(([k, v]) => `<div><span>${esc(FROM[k] || k)}</span><i style="width:${Math.max(1, v / rows[0][1] * 100)}%"></i><span>${count(v)}</span></div>`).join('');
+    $('from').hidden = !rows.length;
+  }).catch(() => {});
+}
 </script>
 </body>
 </html>

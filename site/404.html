@@ -5,65 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>404 · claude-rpc</title>
 <meta name="robots" content="noindex" />
+
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Jersey+10&display=swap" />
 <link rel="icon" type="image/png" href="/img/favicon.png" />
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-<style>
-  :root {
-    --paper: #f4ede0; --ink: #2b2722; --ink-mute: #6b6357;
-    --rust: #d97757; --rust-deep: #b8552f;
-  }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
-    background: var(--paper); color: var(--ink);
-    font-family: ui-monospace, 'JetBrains Mono', Menlo, monospace;
-    background-image: radial-gradient(rgba(43,39,34,0.08) 1.4px, transparent 1.4px);
-    background-size: 34px 34px;
-  }
-  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 24px; }
-  img { image-rendering: pixelated; width: 96px; height: 96px; }
-  h1 { font-size: 64px; letter-spacing: -2px; }
-  p { color: var(--ink-mute); max-width: 440px; line-height: 1.6; }
-  code { background: rgba(43,39,34,0.07); padding: 2px 8px; border-radius: 4px; }
-  .suggest { display: flex; gap: 10px 22px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
-  a { color: var(--rust-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-  a:hover { text-decoration-style: wavy; }
-</style>
+<link rel="stylesheet" href="/site.css" />
 <link rel="stylesheet" href="/nav.css" />
+<style>
+  #top { min-height: min(720px, calc(100svh - 64px)); padding: clamp(40px, 9vh, 110px) 0 240px; }
+  #top h1 { max-width: 9em; } #top p { font-size: 20px; margin-top: 14px; } #top .clawd { position: absolute; bottom: -60px; right: max(20px, calc(50% - 620px)); }
+  .go { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 860px) { #top .clawd { --s: 2.4; right: calc(50% - 216px); bottom: -48px; } #top { padding-bottom: 280px; } }
+</style>
 </head>
 <body>
 <!-- site-nav -->
-<nav class="site-nav" aria-label="site">
+<nav class="site-nav" aria-label="Site">
   <div class="sn-in">
-    <a class="sn-brand" href="/"><img src="/img/favicon.png" alt="" width="26" height="26" /> claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
+    <a class="sn-brand" href="/"><svg viewBox="0 0 15 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#de876b" d="M2 0h11v3h2v2h-2v2h-1v3h-1V7h-1v3H9V7H6v3H5V7H4v3H3V7H2V5H0V3h2z"/><path fill="#0b0b0b" d="M4 2h1v2H4zM10 2h1v2h-1z"/></svg>claude-rpc <span class="sn-ver" id="nav-version">v2.0.2</span></a>
     <div class="sn-links">
-      <a href="/docs">docs</a>
-      <a href="/leaderboard">leaderboard</a>
-      <a href="/community">community</a>
-      <a href="/get?s=site">get claude-rpc</a>
-      <a href="/wrapped">wrapped</a>
-      <a href="/blog">posts</a>
-      <a href="https://github.com/rar-file/claude-rpc">github ↗</a>
+      <a href="/docs">Docs</a>
+      <a href="/leaderboard">Leaderboard</a>
+      <a href="/wrapped">Wrapped</a>
+      <a href="/community">Community</a>
+      <a href="/blog">Posts</a>
+      <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
     </div>
-    <a class="sn-cta" href="/#download">install →</a>
+    <a class="sn-cta" href="/#download">Install</a>
   </div>
 </nav>
 <!-- /site-nav -->
-<main>
-  <img src="/img/favicon.png" alt="clawd, confused" width="96" height="96" />
-  <h1>404</h1>
-  <p>nothing at this path, like the card when claude's asleep.<br/>maybe you wanted one of these:</p>
-  <div class="suggest">
-    <a href="/">home</a>
-    <a href="/leaderboard">leaderboard</a>
-    <a href="/community">community</a>
-    <a href="/blog">posts</a>
-    <a href="https://github.com/rar-file/claude-rpc">github</a>
-  </div>
-  <p><code>npx claude-rpc@latest setup</code> works from anywhere, though.</p>
-</main>
+
+<header class="scene" id="top"><div class="in"><h1>Nothing here but a sleeping crab</h1><p>That page doesn’t exist, or it moved.</p>
+  <div class="go"><a class="btn" href="/">Home</a><a class="btn" href="/leaderboard">Leaderboard</a><a class="btn" href="/docs">Docs</a></div>
+</div><div class="clawd" data-s="idle"></div></header>
+
+<!-- site-footer -->
+<footer><div class="in">
+  <a href="/docs">Docs</a>
+  <a href="/examples">Cards</a>
+  <a href="/link">Link a computer</a>
+  <a href="https://github.com/rar-file/claude-rpc/releases">Releases</a>
+  <a href="https://github.com/rar-file/claude-rpc/blob/main/SECURITY.md">Security</a>
+  <a href="/discord?s=site">Discord</a>
+  <a href="https://github.com/rar-file/claude-rpc">GitHub</a>
+  <p>Free and open source, by rar-file. Not made by Anthropic or Discord. The crab drawings are edited from <a href="https://github.com/rullerzhou-afk/clawd-on-desk">Clawd on Desk</a> by rullerzhou-afk, and Clawd is Anthropic’s character.</p>
+</div></footer>
+<!-- /site-footer -->
+
+<script src="/site.js"></script>
+<script>
+beach(document.getElementById('top'), { state: 'idle', castle: innerWidth < 860 ? 0 : .3, sun: innerWidth < 860 ? .9 : .82 });
+</script>
 </body>
 </html>
