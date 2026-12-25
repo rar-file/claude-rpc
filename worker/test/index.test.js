@@ -880,6 +880,23 @@ test('handleProfileGet: returns a public profile by handle, 404 if unknown', asy
   assert.equal(miss.status, 404);
 });
 
+test('handleProfileGet: the year comes back as levels and facts, never as daily counts', async () => {
+  const env = makeEnv();
+  await handleProfile(profileRequest(profileBody), env);
+  const get = async () => (await handleProfileGet(new URL('http://localhost/profile?handle=archer'), env)).json();
+  assert.equal((await get()).year, null); // nothing synced yet
+
+  const today = new Date().toISOString().slice(0, 10);
+  env.TOTALS.store.clear();
+  await handleProfile(profileRequest({ ...profileBody, daily: { end: today, tokens: [10, 0, 500, 40_000_001], activeMin: [1, 0, 2, 3] } }), env);
+  const j = await get();
+  assert.equal(j.year.end, today);
+  assert.match(j.year.levels, /^0{367}[1-4]0[1-4]4$/);
+  assert.deepEqual(j.year.busiest, { date: today, value: 40_000_001 });
+  assert.equal(j.year.longestRun, 2);
+  assert.ok(!/activeMin|"daily"|machines/.test(JSON.stringify(j)));
+});
+
 // ── Per-endpoint rate scoping (the silent profile-flush 429) ─────────────
 
 test('a /report does not rate-limit the same instance\'s /profile publish', async () => {

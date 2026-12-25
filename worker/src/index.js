@@ -26,6 +26,10 @@
 //   POST /wrapped        — publish this machine's Claude Wrapped slice for a year
 //   GET  /wrapped?handle=&year= — merged Wrapped JSON (powers /wrapped/<handle>)
 //   GET  /wrapped/<handle>.svg  — Wrapped share card (?year=)
+//   GET  /preview/u/<handle>        — link-preview page for chat apps (Discord card + og: tags);
+//                          claude-rpc.com/u/<handle> sends their crawlers here
+//   GET  /preview/u/<handle>.gif    — the animated picture on it
+//   GET  /preview/wrapped/<handle>[.gif] — the same for a published Wrapped (?year=)
 //   GET  /total.json     — JSON for arbitrary consumers / dashboards
 //   GET  /ref?s=<src>    — referral beacon (counts an allowlisted source)
 //   GET  /refs.json      — referral breakdown by source
@@ -64,11 +68,12 @@
 
 import { renderBadge, fmtNum, fmtHours } from './badge.js';
 import { renderCommunityProfileCard, renderWrappedCard } from './card.js';
+import { profileGif, wrappedGif, previewPage, profileView, wrappedView, homeView } from './preview.js';
 import { mintToken, verifyToken, SESSION_TTL_MS, STATE_TTL_MS } from './auth.js';
 // Shared with the CLI (src/heatmap.js is pure — no imports — so wrangler
 // bundles it straight in). One renderer means the live /heatmap and /stats
 // SVGs and the local `claude-rpc calendar` can never drift apart.
-import { renderHeatmap, renderStatsCard, mergeSeries, isDayKey, dayToMs, msToDay, HEATMAP_DAYS } from '../../src/heatmap.js';
+import { renderHeatmap, renderStatsCard, mergeSeries, seriesValues, seriesFacts, levelCutoffs, levelOf, isDayKey, dayToMs, msToDay, HEATMAP_DAYS } from '../../src/heatmap.js';
 
 const SCHEMA_VERSION = 1;
 const MAX_DELTA_SESSIONS = 100_000;       // per single report — bigger gets rejected
@@ -1126,6 +1131,16 @@ export async function handleProfile(request, env) {
   });
 }
 
+// What /heatmap/<handle>.svg draws, as data: one digit (0 to 4) per day, oldest
+// first, ending on `end`. Null until a machine has synced its days.
+function profileYear(p) {
+  const series = profileSeries(p);
+  if (!series) return null;
+  const days = seriesValues(series, 'tokens', HEATMAP_DAYS), cut = levelCutoffs(days);
+  const { busiest, longestRun, bestWeekday } = seriesFacts(series, 'tokens', HEATMAP_DAYS);
+  return { end: series.end, levels: days.map((v) => levelOf(v, cut)).join(''), busiest, longestRun, bestWeekday };
+}
+
 // Single public profile by handle → /u/<handle> pages. 404 if unknown.
 export async function handleProfileGet(url, env) {
   const handle = normHandle(url.searchParams.get('handle') || '');
@@ -1139,7 +1154,7 @@ export async function handleProfileGet(url, env) {
     try { await env.TOTALS.delete(HANDLE_KEY(handle)); } catch { /* best-effort */ }
     return jsonError(404, 'no such profile');
   }
-  return new Response(JSON.stringify({ schemaVersion: SCHEMA_VERSION, profile: publicProfile(p), ts: Date.now() }, null, 2), {
+  return new Response(JSON.stringify({ schemaVersion: SCHEMA_VERSION, profile: publicProfile(p), year: profileYear(p), ts: Date.now() }, null, 2), {
     headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
   });
 }
@@ -1386,6 +1401,30 @@ export async function handleWrappedCard(rawHandle, url, env) {
     year: record?.year,
   } : {};
   return svgBadgeResponse(renderWrappedCard(record ? record.wrapped : null, meta), record ? 300 : 60);
+}
+
+// GET /preview/u/<handle> and /preview/wrapped/<handle>: the page a chat app
+// reads to preview a link, or with .gif the picture on it. Unknown handles
+// preview claude-rpc itself, since a 404 would leave a bare link.
+export async function handlePreview(kind, rawHandle, url, env) {
+  const site = siteOrigin(env);
+  const gif = rawHandle.endsWith('.gif');
+  const handle = gif ? rawHandle.slice(0, -4) : rawHandle;
+
+  let prof = null, record = null;
+  if (kind === 'wrapped') ({ profile: prof, record } = await readWrapped(env, handle, url.searchParams.get('year')));
+  else prof = await profileByHandle(env, handle);
+  const p = prof && (kind === 'u' || record?.wrapped) ? publicProfile(prof) : null; // allowlist — never the machines map
+
+  if (gif) {
+    if (!p) return Response.redirect(`${site}/img/preview.gif`, 302);
+    return new Response(record ? wrappedGif(p, record.year, record.wrapped) : profileGif(p, profileSeries(prof)), {
+      headers: { ...CORS, 'Content-Type': 'image/gif', 'Cache-Control': 'public, max-age=3600, s-maxage=3600' },
+    });
+  }
+  const view = !p ? homeView(site) : record ? wrappedView(p, record.year, record.wrapped, site) : profileView(p, site);
+  // Never cached: it answers at the same address people open in a browser.
+  return new Response(previewPage(view), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });
 }
 
 export async function handleVerifyStart(request, env) {
@@ -1992,6 +2031,13 @@ export default {
         try { raw = decodeURIComponent(raw); } catch { /* keep raw — normHandle rejects junk */ }
         return fn(raw, url, env);
       }
+    }
+    // Link previews: /preview/u/<h>, /preview/wrapped/<h>, each with or without .gif.
+    const preview = request.method === 'GET' && url.pathname.match(/^\/preview\/(u|wrapped)\/([^/]+)$/);
+    if (preview) {
+      let raw = preview[2];
+      try { raw = decodeURIComponent(raw); } catch { /* keep raw — normHandle rejects junk */ }
+      return handlePreview(preview[1], raw, url, env);
     }
     // Claude Wrapped: publish (CLI), read (site page), share card (embeds).
     if (request.method === 'POST' && url.pathname === '/wrapped') {
