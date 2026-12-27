@@ -46,8 +46,8 @@
   .acct { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; }
   .podium a.solo { grid-column: 2; }
   li.un a { opacity: .62; } li small { font-weight: 400; font-size: 14px; }
-  .msg { font-size: 19px; }
-  @media (max-width: 640px) { li a { grid-template-columns: 24px 30px minmax(0, 1fr) 76px; gap: 10px; } li .run { justify-content: end; } li .bar { display: none; } }
+  #more { margin-top: 22px; } .msg { font-size: 19px; }
+  @media (max-width: 640px) { li a { grid-template-columns: 30px 30px minmax(0, 1fr) 76px; gap: 10px; } li .run { justify-content: end; } li .bar { display: none; } }
 </style>
 </head>
 <body>
@@ -76,7 +76,7 @@
 <main>
 <section class="band b1"><div class="in">
   <div class="tabs" id="tabs" role="group" aria-label="Rank by"></div>
-  <ol id="list" start="4"></ol><p class="msg" id="msg" role="status">Loading…</p>
+  <ol id="list" start="4"></ol><button class="btn" id="more" hidden></button><p class="msg" id="msg" role="status">Loading…</p>
   <p style="margin-top:26px">Each computer reports its own numbers and the server limits how fast they can grow, so treat it as a friendly board.</p>
 </div></section>
 <section class="band b4"><div class="in end"><div><h2>Join the board</h2><p class="lead">Install, then run <code>claude-rpc profile on</code>. Nobody is listed until they do.</p><div class="install px"></div></div><div class="clawd" data-s="idle"></div></div></section>
@@ -101,20 +101,23 @@
   const $ = (i) => document.getElementById(i);
   const TABS = [['tokens', 'Tokens', (r) => short(r.tokens)], ['activeMs', 'Hours', (r) => count(r.activeMs / 36e5)], ['sessions', 'Sessions', (r) => count(r.sessions)], ['streak', 'Streak', (r) => count(r.streak) + 'd']];
   const url = (r) => '/u/' + encodeURIComponent(r.handle), name = (r) => esc(r.displayName || r.handle), seen = {};
-  let at = 0;
+  const FEW = 50;
+  let at = 0, all = false;
   const tabs = () => { $('tabs').innerHTML = TABS.map((t, i) => `<button data-i="${i}" aria-pressed="${i === at}">${t[1]}</button>`).join(''); };
   const say = (t) => { $('msg').textContent = t; $('msg').hidden = !t; };
   async function show() {
     const mine = at, [key, , f] = TABS[at];
     let rows;
-    try { rows = seen[key] ??= (await getJson(`/leaderboard?metric=${key}&limit=50`)).leaderboard; } catch { if (mine === at) { $('list').innerHTML = ''; say('The board didn’t load. Try again in a minute.'); } return; }
+    try { rows = seen[key] ??= (await getJson(`/leaderboard?metric=${key}&limit=2000`)).leaderboard; } catch { if (mine === at) { $('list').innerHTML = ''; $('more').hidden = true; say('The board didn’t load. Try again in a minute.'); } return; }
     if (mine !== at) return; // another tab was picked while this one loaded
     say(rows.length ? '' : 'Nobody is on the board yet. You could be first.');
     $('pod').innerHTML = [1, 0, 2].filter((i) => rows[i]).map((i) => `<a href="${url(rows[i])}" class="${rows.length === 1 ? 'solo' : ''}" style="--h:${[196, 152, 122][i]}px"><span class="nm">${name(rows[i])}</span>${face(rows[i])}<div class="st"><b>${f(rows[i])}</b>${['1st', '2nd', '3rd'][i]}</div></a>`).join('');
     // Verified people rank first, so a longer bar can sit lower down the list.
     const rest = rows.slice(3), max = Math.max(1, ...rest.map((r) => r[key]));
-    $('list').innerHTML = rest.map((r) => `<li class="${r.verified ? '' : 'un'}"><a href="${url(r)}"><span>${r.rank}</span>${face(r)}<span class="n">${name(r)}${r.verified ? '' : ' <small>not verified</small>'}</span><span class="run"><span class="bar" style="width:${r[key] / max * 82}%"></span><span class="v">${f(r)}</span></span></a></li>`).join('');
+    $('list').innerHTML = (all ? rest : rest.slice(0, FEW - 3)).map((r) => `<li class="${r.verified ? '' : 'un'}"><a href="${url(r)}"><span>${r.rank}</span>${face(r)}<span class="n">${name(r)}${r.verified ? '' : ' <small>not verified</small>'}</span><span class="run"><span class="bar" style="width:${r[key] / max * 82}%"></span><span class="v">${f(r)}</span></span></a></li>`).join('');
+    $('more').textContent = `Show all ${count(rows.length)}`; $('more').hidden = all || rows.length <= FEW;
   }
+  $('more').addEventListener('click', async () => { all = true; await show(); $('list').children[FEW - 3]?.firstChild.focus({ preventScroll: true }); });
   $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { at = +b.dataset.i; tabs(); $('tabs').children[at].focus(); show(); } });
   tabs(); show(); beach($('top'), { castle: 0, sun: .82, sand: 22, sea: 30 });
 

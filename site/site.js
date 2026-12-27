@@ -23,7 +23,7 @@ const crabFor = (handle) => crab(TINT[[...handle].reduce((a, c) => (a * 31 + c.c
 // GitHub picture for verified accounts only: an unproven claim must not wear
 // someone else's face. Everyone else, and a picture that fails, gets a crab.
 const face = (p) => p.verified && p.githubUser
-  ? `<img src="https://avatars.githubusercontent.com/${encodeURIComponent(p.githubUser)}?size=176" alt="" data-h="${esc(p.handle)}">`
+  ? `<img src="https://avatars.githubusercontent.com/${encodeURIComponent(p.githubUser)}?size=176" alt="" loading="lazy" data-h="${esc(p.handle)}">`
   : crabFor(p.handle);
 document.addEventListener('error', (e) => { if (e.target.matches?.('img[data-h]')) e.target.outerHTML = crabFor(e.target.dataset.h); }, true);
 

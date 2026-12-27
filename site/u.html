@@ -164,7 +164,7 @@
     // On a phone the year is wider than the screen, so start at the newest week.
     const box = $('heat').parentElement; box.scrollLeft = box.scrollWidth;
     // Extras: the page is complete without them.
-    getJson('/leaderboard?metric=tokens&limit=100').then((d) => line((d.leaderboard || []).find((r) => r.handle === p.handle)?.rank)).catch(() => {});
+    getJson('/leaderboard?metric=tokens&limit=2000').then((d) => line((d.leaderboard || []).find((r) => r.handle === p.handle)?.rank)).catch(() => {});
     getJson('/wrapped?handle=' + encodeURIComponent(p.handle)).then((w) => { $('wrapped').textContent = `Wrapped ${w.year}`; $('wrapped').href = '/wrapped/' + encodeURIComponent(p.handle); $('wrapped').hidden = false; }).catch(() => {});
   })();
 }

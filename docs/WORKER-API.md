@@ -178,7 +178,7 @@ Top-N public profiles, verified-first ranking.
 | Param | Values | Default |
 | ----- | ------ | ------- |
 | `metric` | `tokens` \| `sessions` \| `activems` \| `streak` | `tokens` |
-| `limit` | `1`..`100` | `50` |
+| `limit` | `1`..`2000` (2000 is everyone) | `50` |
 
 Response:
 ```json

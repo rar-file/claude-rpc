@@ -572,7 +572,6 @@ const MAX_PF_ACTIVE_MS = 10 * 365 * 24 * 60 * 60 * 1000; // ~10 years
 const MAX_STREAK       = 3650;                          // ~10 years
 const UNVERIFIED_TOKENS_CAP = 1_000_000_000;           // unverified ranking ceiling
 const VERIFY_TTL_SECONDS    = 60 * 60;
-const BOARD_MAX             = 100;
 const GH_API                = 'https://api.github.com';
 const PF_KEY     = (id) => `pf:${id}`;
 const HANDLE_KEY = (h)  => `handle:${h}`;
@@ -598,7 +597,7 @@ const PF_UNVERIFIED_TTL_SECONDS = 90 * 24 * 60 * 60;
 // still walk the single blob toward KV's 25MB value ceiling — the cap evicts
 // lowest-VALUE unverified rows (never by key order — the v1.1.1 lesson, and
 // never a verified row) once the index exceeds it.
-const BOARD_INDEX_MAX_ENTRIES   = 2000;
+const BOARD_INDEX_MAX_ENTRIES   = 2000; // also the most rows GET /leaderboard returns, so a caller can get everyone
 
 // Claude Wrapped — an opt-in, user-published year-in-review blob rendered at
 // claude-rpc.com/wrapped/<handle>. Keyed by canonical identity + year;
@@ -1177,7 +1176,7 @@ export async function handleLeaderboard(url, env) {
   const metric = (url.searchParams.get('metric') || 'tokens').toLowerCase();
   const allowed = new Set(['tokens', 'sessions', 'activems', 'streak']);
   const key = allowed.has(metric) ? metric.replace('activems', 'activeMs') : 'tokens';
-  const limit = Math.min(BOARD_MAX, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 50)));
+  const limit = Math.min(BOARD_INDEX_MAX_ENTRIES, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 50)));
 
   let rows = [];
   try {

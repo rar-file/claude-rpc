@@ -653,6 +653,15 @@ test('handleLeaderboard: verified ranks first, then by metric', async () => {
   assert.equal(j.leaderboard[1].handle, 'whale');
 });
 
+test('handleLeaderboard: 50 by default, everyone when asked', async () => {
+  const env = makeEnv(), index = {};
+  for (let i = 1; i <= 300; i++) index[`11111111-1111-1111-1111-${String(i).padStart(12, '0')}`] = { handle: `dev${i}`, verified: i <= 280, tokens: i * 1000, sessions: 1, activeMs: 0, streak: 0 };
+  await env.TOTALS.put('board:index', JSON.stringify(index));
+  const get = async (q) => (await (await handleLeaderboard(new URL(`http://localhost/leaderboard${q}`), env)).json()).leaderboard;
+  assert.equal((await get('')).length, 50);
+  for (const q of ['?limit=2000', '?limit=999999']) { const all = await get(q); assert.equal(all.length, 300); assert.deepEqual([all[0].handle, all[279].handle, all[299].rank], ['dev280', 'dev1', 300]); }
+});
+
 test('handleLeaderboard: score-based ranking is immune to low-sorting instanceId squatting', async () => {
   // Attacker mints 5 low-sorting IDs (all zeros → sorts before any real UUID).
   // Real user has high tokens but a later-sorting ID.
