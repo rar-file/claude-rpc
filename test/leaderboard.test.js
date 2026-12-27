@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const {
+const { linkedProfile,
   normalizeHandle, isValidHandle, cleanDisplayName, normalizeGithubUser,
   profileFields, profileIsPublishable,
 } = await import('../src/leaderboard.js');
@@ -69,4 +69,20 @@ test('profileIsPublishable: needs enabled + a valid handle', () => {
   assert.equal(profileIsPublishable({ enabled: true, handle: 'A' }), false);
   assert.equal(profileIsPublishable({ enabled: true }), false);
   assert.equal(profileIsPublishable({}), false);
+});
+
+test('linkedProfile: linking a fresh install turns publishing on', async () => {
+  const { DEFAULT_CONFIG } = await import('../src/default-config.js');
+  const p = linkedProfile(DEFAULT_CONFIG.profile, { githubUser: 'Sam', handle: 'sam' });
+  assert.equal(profileIsPublishable(p), true, 'setup writes enabled: false, which is not a choice');
+  assert.deepEqual([p.handle, p.githubUser, p.verified, p.heatmap], ['sam', 'Sam', true, true]);
+  assert.equal(profileIsPublishable(linkedProfile(undefined, { githubUser: 'Sam', handle: 'sam' })), true);
+});
+
+test('linkedProfile: keeps your handle, and an off you chose', () => {
+  const link = { githubUser: 'Sam', handle: 'sam' };
+  const off = linkedProfile({ enabled: false, handle: 'mine', verifyPending: { since: 1 } }, link);
+  assert.deepEqual([off.enabled, off.handle, off.verifyPending], [false, 'mine', undefined]);
+  assert.equal(linkedProfile({ enabled: true, handle: 'mine' }, link).enabled, true);
+  assert.equal(linkedProfile({ handle: 'mine' }, link).enabled, true);
 });

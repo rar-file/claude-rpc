@@ -61,6 +61,16 @@ export function profileFields(profileCfg = {}) {
   };
 }
 
+// The local profile after a successful link. Linking is the opt-in, so it turns
+// publishing on. Setup writes `enabled: false` into every new config, so that
+// value alone doesn't mean the user turned it off: only an off with a handle
+// already set does, and that one is kept.
+export function linkedProfile(prev = {}, { githubUser, handle }) {
+  const { verifyPending: _done, ...rest } = prev; // a link completes any pending gist verification
+  const own = isValidHandle(prev.handle);
+  return { ...rest, githubUser, verified: true, handle: own ? prev.handle : handle, enabled: own ? prev.enabled !== false : true, publishChecked: true };
+}
+
 // Is this profile config complete enough to publish to the board?
 export function profileIsPublishable(profileCfg = {}) {
   return !!profileCfg.enabled && isValidHandle(profileCfg.handle);

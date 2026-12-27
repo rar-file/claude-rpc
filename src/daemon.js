@@ -1067,6 +1067,12 @@ setInterval(() => {
 // driven (`community.flushIntervalMin`, default 30 min).
 let lastCcCheckAt = 0;
 async function runCommunityFlush() {
+  if (config.profile?.verified && !config.profile.enabled && !config.profile.publishChecked) {
+    try {
+      const { repairLinkedProfile } = await import('./community.js');
+      if (await repairLinkedProfile(config)) { config.profile = { ...config.profile, enabled: true, publishChecked: true }; log('profile: linked but not publishing, turned on'); }
+    } catch (e) { log('profile check threw:', e.message); }
+  }
   // Both flushes self-guard (return {ok:false, reason:'disabled'} when their
   // opt-in is off), so run whichever is enabled. The profile flush is
   // independent of community totals but reuses the same anonymous instanceId.

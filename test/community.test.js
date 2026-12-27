@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const { buildPayload, osFamily, readCursor, writeCursor, flushCommunity,
-  buildProfilePayload, flushProfile, ensureCursor, markCursorFresh, CURSOR_PATH, LEGACY_CURSOR_PATH } =
+  buildProfilePayload, flushProfile, repairLinkedProfile, ensureCursor, markCursorFresh, CURSOR_PATH, LEGACY_CURSOR_PATH } =
   await import('../src/community.js');
 
 const VALID_ID = '12345678-1234-4abc-abcd-1234567890ab';
@@ -490,4 +490,26 @@ test('recordProfileResult: keeps the last success next to a later failure; skips
     assert.equal(rec.failedAt, 200);
     assert.equal(rec.at, 100, 'last success kept');
   } finally { p.cleanup(); }
+});
+
+test('repairLinkedProfile: turns on only a linked profile that never got a number', async () => {
+  const { readFileSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'rpc-repair-')), at = (f) => join(dir, f);
+  const run = async (profile, { server = { tokens: 0, sessions: 0 }, status = 200, ran = false, used = false } = {}) => {
+    const cfg = { profile: { enabled: false, handle: 'sam', githubUser: 'sam', verified: true, ...profile }, community: { endpoint: 'https://x.test/' } };
+    writeFileSync(at('config.json'), JSON.stringify(cfg)); writeFileSync(at('used.json'), JSON.stringify(used ? { profile: 1 } : { link: 1 })); rmSync(at('status.json'), { force: true });
+    if (ran) writeFileSync(at('status.json'), '{}');
+    let asked = 0; const fetchImpl = async (u) => { asked++; assert.equal(u, 'https://x.test/profile?handle=sam'); return { ok: status === 200, json: async () => ({ profile: server }) }; };
+    const on = await repairLinkedProfile(cfg, { configPath: at('config.json'), statusPath: at('status.json'), featurePath: at('used.json'), fetchImpl });
+    const p = JSON.parse(readFileSync(at('config.json'), 'utf8')).profile;
+    assert.equal(p.enabled, on || !!profile?.enabled); return [on, !!p.publishChecked, asked];
+  };
+  try {
+    assert.deepEqual(await run({}), [true, true, 1], 'the stuck case');
+    assert.deepEqual(await run({}, { server: { tokens: 5, sessions: 1 } }), [false, true, 1], 'it published before, so off was a choice');
+    assert.deepEqual(await run({}, { ran: true }), [false, true, 0]);
+    assert.deepEqual(await run({}, { used: true }), [false, true, 0], 'they used `profile` themselves');
+    assert.deepEqual(await run({}, { status: 500 }), [false, false, 1], 'no answer: try again later');
+    for (const p of [{ publishChecked: true }, { enabled: true }, { verified: false }, { handle: null }]) assert.equal((await run(p))[2], 0, JSON.stringify(p));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

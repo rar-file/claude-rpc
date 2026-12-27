@@ -1508,7 +1508,8 @@ async function doLink(argv) {
   if (!code) return linkMint(ctx);
   // Make sure the profile row exists server-side before claiming — same
   // pre-publish profileVerify does, so link works on a fresh `profile on`.
-  if (lb.profileIsPublishable(ctx.cfg.profile || {})) {
+  const published = lb.profileIsPublishable(ctx.cfg.profile || {});
+  if (published) {
     const { flushProfile } = await import('./community.js');
     await flushProfile(ctx.cfg);
   }
@@ -1517,21 +1518,10 @@ async function doLink(argv) {
     return fail(`link failed: ${r.json?.error || r.status}`,
       { hint: `get a fresh code: run \`claude-rpc link\` on your main machine, or ${LINK_PAGE}`, code: EX_SYS_ERROR });
   }
-  // Mirror the verified identity locally so `profile status` agrees — and
-  // adopt the server's handle + enable publishing when the local config has
-  // neither (a brand-new machine via `setup --link`): without these the
-  // daemon's 30-min flush never uploads this machine's slice. An explicit
-  // local handle or an explicit enabled:false is always respected.
+  // Mirror the verified identity locally, with publishing on: without it the
+  // daemon never uploads this machine's numbers.
   const userCfg = readJson(CONFIG_PATH, {});
-  const prevProfile = userCfg.profile || {};
-  const { verifyPending: _linked, ...prevRest } = prevProfile; // a link completes any pending gist verification
-  userCfg.profile = {
-    ...prevRest,
-    githubUser: r.json.githubUser,
-    verified: true,
-    ...(prevProfile.handle ? {} : { handle: r.json.handle }),
-    ...(prevProfile.enabled === undefined ? { enabled: true } : {}),
-  };
+  userCfg.profile = lb.linkedProfile(userCfg.profile, r.json);
   writeUserConfig(userCfg);
   console.log(`  ${c.green}✓${c.reset}  linked as ${c.cyan}@${r.json.githubUser}${c.reset} — profile verified`);
   if (r.json.created) {
@@ -1542,7 +1532,23 @@ async function doLink(argv) {
     // canonical handle, one board row across all your machines.
     console.log(`  ${c.green}✓${c.reset}  this machine now merges into ${c.cyan}@${r.json.handle}${c.reset} ${c.dim}— stats from all your machines count as one${c.reset}`);
   }
+  if (!userCfg.profile.enabled) console.log(`  ${c.yellow}!${c.reset}  publishing is off on this machine, so its numbers won't count — turn it on: ${c.cyan}claude-rpc profile on${c.reset}`);
+  else if (!published) await publishLinked();
   console.log(`     ${c.dim}started in a browser tab? it picks the link up automatically${c.reset}`);
+}
+
+// Send this machine's totals right after a link, so the profile never sits at 0.
+async function publishLinked() {
+  await loadCore();
+  if (!readAggregate()?.sessions) {
+    console.log(`  ${c.dim}first scan — counting your history…${c.reset}`);
+    doScan(false);
+  }
+  const { flushProfile, recordProfileResult } = await import('./community.js');
+  const r = await flushProfile(loadConfig());
+  recordProfileResult(r);
+  if (r.ok) console.log(`  ${c.green}✓${c.reset}  profile published — ${c.cyan}${fmtNum(r.totals.tokens)}${c.reset} tokens from this machine`);
+  else console.log(`  ${c.yellow}!${c.reset}  couldn't publish yet (${r.reason}) ${c.dim}— the daemon retries every 30 min${c.reset}`);
 }
 
 // ── Community totals ─────────────────────────────────────────────────────
@@ -1839,6 +1845,7 @@ async function profileEnable(on) {
     });
   }
   next.enabled = on;
+  next.publishChecked = true; // their own choice: the daemon's repair leaves it alone
   // Publishing reuses the anonymous community instanceId as the profile's row
   // key. Mint one if the user never opted into community totals, so a
   // profile-only user can still publish.
@@ -2601,14 +2608,7 @@ process.on('unhandledRejection', (e) => {
         const linkCode = linkAt !== -1 ? (args[linkAt + 1] || '').trim() : null;
         if (linkCode) {
           console.log('');
-          await doLink([linkCode]); // a failed link exits via fail() with its own message + hint
-          console.log(`  ${c.dim}first scan — counting your history…${c.reset}`);
-          doScan(false);
-          const { flushProfile } = await import('./community.js');
-          const flushed = await flushProfile(loadConfig());
-          if (flushed.ok) {
-            console.log(`  ${c.green}✓${c.reset}  profile published — ${c.cyan}${fmtNum(flushed.totals.tokens)}${c.reset} tokens on the board`);
-          }
+          await doLink([linkCode]); // publishes too; a failed link exits via fail() with its own message + hint
           if (args.includes('--wrapped')) await doWrappedPublish(['--yes']);
         } else if (args.includes('--wrapped')) {
           console.log(`  ${c.yellow}!${c.reset}  --wrapped needs a profile — pair it with --link <code>, or run \`claude-rpc wrapped --publish\` after setup`);

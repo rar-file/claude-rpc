@@ -5,9 +5,11 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 ## [Unreleased]
 
 **Fixed**
+- **A newly linked computer never sent its numbers.** `claude-rpc link <code>` and `setup --link` said "linked" but left publishing off, so a new profile stayed at 0 tokens and a second computer was never added. Linking now turns it on and publishes straight away. Profiles already stuck at 0 fix themselves after updating.
 - **The session's token count left out its subagents.** Subagents run in their own transcript files, which the live count never read, so a session that leaned on them could show a small fraction of its real use. The card and every other screen now include them (updated with each rescan, every 5 minutes by default).
 - **The terminal dashboard, `status`, `statusline` and the web dashboard showed 0 tokens and the wrong model.** Only the Discord card read the live transcript; the others showed the model the session started with, so a switch with `/model` never appeared. They all read it now.
 - **Project token counts were far too low.** `claude-rpc projects` showed only input + output, leaving out cache (usually over 95% of all tokens), and no project total included work done by subagents. Both now count, so projects add up to your lifetime total. Project cost, tool calls and lines changed include subagents too, and the dashboard's project panel shows cached tokens.
+- **The card said Idle while a background subagent was still working.** It now stays on Working until the last subagent finishes, and still clears if you close the terminal. Thanks to motionzlol (#58).
 
 **Added**
 - Opus 5.6 and Sonnet 5.6 in the price table. They were already counted under their own names, at 5.5's prices, which are the same.

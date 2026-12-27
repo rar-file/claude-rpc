@@ -411,6 +411,33 @@ export async function flushProfile(cfg, {
   };
 }
 
+// Up to 2.0.2, linking a new install left publishing off, so its public profile
+// stayed at 0. Turn it on for those: linked, never published, and still empty on
+// the server. Someone who has used `profile` themselves is left alone, and
+// `publishChecked` makes this a one-time look. Resolves true when it turned it on.
+export async function repairLinkedProfile(cfg, {
+  configPath, statusPath = PROFILE_STATUS_PATH, featurePath, fetchImpl = globalThis.fetch,
+} = {}) {
+  const p = cfg?.profile || {}, endpoint = cfg?.community?.endpoint;
+  if (p.enabled || p.publishChecked || !p.verified || !profileIsPublishable({ ...p, enabled: true }) || !endpoint) return false;
+  const used = recentFeatures({ windowMs: Infinity, ...(featurePath ? { path: featurePath } : {}) }).includes('profile');
+  let empty = false;
+  if (!used && !existsSync(statusPath)) {
+    try {
+      const res = await fetchImpl(`${endpoint.replace(/\/+$/, '')}/profile?handle=${encodeURIComponent(p.handle)}`, { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) return false; // no clear answer: look again next time
+      const { profile } = await res.json();
+      empty = !!profile && !profile.tokens && !profile.sessions;
+    } catch { return false; }
+  }
+  const { updateUserConfig } = await import('./verify.js');
+  const wrote = updateUserConfig((c) => {
+    if (c.profile?.enabled || c.profile?.publishChecked) return false; // changed while we asked
+    c.profile = { ...c.profile, publishChecked: true, ...(empty ? { enabled: true } : {}) };
+  }, configPath ? { path: configPath } : {});
+  return wrote && empty;
+}
+
 // Persist a flushProfile result for `claude-rpc profile`. Rate-limited results
 // carry no news and are skipped; a failure keeps the last success alongside it.
 export function recordProfileResult(result, { path = PROFILE_STATUS_PATH, now = Date.now() } = {}) {
