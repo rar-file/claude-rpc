@@ -58,6 +58,17 @@ const DEFAULT_STATE = {
   // When true, the daemon goes stale instantly instead of waiting on the
   // staleSessionMin timeout — the cleanest "Claude is closed" signal we have.
   claudeClosed: false,
+  // Subagents currently running, keyed by Claude Code's agent_id (SubagentStart
+  // / SubagentStop, Claude Code 2.0.43+; tool hooks inside a subagent also
+  // carry agent_id). A background subagent outlives the main turn's Stop hook
+  // and its transcript lives under <session>/subagents/, which
+  // findLiveSessions ignores — so this map is what keeps the card "working"
+  // until the last delegated agent finishes. Value: { type, startedAt, lastSeen }.
+  activeSubagents: {},
+  // True when the main turn's Stop fired while subagents were still running:
+  // the card stays "working" and the last SubagentStop releases the session to
+  // idle. Cleared by the next main-thread activity (prompt, tool call).
+  stoppedWhileSubagents: false,
 };
 
 function ensureDir() {

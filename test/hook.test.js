@@ -382,6 +382,87 @@ test('SubagentStop does not flip the session to idle', () => {
   try { unlinkSync(statePathFor(sid)); } catch {}
 });
 
+test('background subagent: Stop while it runs keeps the session working until SubagentStop', () => {
+  const sid = 'bg-subagent-test';
+  let t = Date.now();
+  const ev = (name, input) => processHookEvent(name, { session_id: sid, ...input }, t++);
+  ev('SessionStart', { cwd: '/tmp/proj' });
+  ev('UserPromptSubmit', {});
+  ev('PreToolUse', { tool_name: 'Agent', tool_input: { run_in_background: true } });
+  ev('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
+  ev('PostToolUse', { tool_name: 'Agent', tool_input: { run_in_background: true } });
+  ev('Stop', {});
+  let s = readState(sid);
+  assert.equal(s.status, 'working', 'main Stop must not idle while a background subagent runs');
+  assert.equal(s.stoppedWhileSubagents, true);
+  assert.equal(s.currentTool, 'Explore');
+  // A tool call from the background subagent keeps it working too.
+  ev('PreToolUse', { tool_name: 'Read', tool_input: { file_path: '/tmp/proj/a.js' }, agent_id: 'a1', agent_type: 'Explore' });
+  ev('PostToolUse', { tool_name: 'Read', tool_input: { file_path: '/tmp/proj/a.js' }, agent_id: 'a1', agent_type: 'Explore' });
+  ev('SubagentStop', { agent_id: 'a1', agent_type: 'Explore' });
+  s = readState(sid);
+  assert.equal(s.status, 'idle', 'last background subagent finishing releases the session to idle');
+  assert.equal(s.stoppedWhileSubagents, false);
+  assert.deepEqual(s.activeSubagents, {});
+  try { unlinkSync(statePathFor(sid)); } catch {}
+});
+
+test('background subagents: stays working until the LAST one stops', () => {
+  const sid = 'bg-subagent-multi';
+  let t = Date.now();
+  const ev = (name, input) => processHookEvent(name, { session_id: sid, ...input }, t++);
+  ev('SessionStart', { cwd: '/tmp/proj' });
+  ev('UserPromptSubmit', {});
+  ev('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
+  ev('SubagentStart', { agent_id: 'a2', agent_type: 'Plan' });
+  ev('Stop', {});
+  assert.equal(readState(sid).status, 'working');
+  ev('SubagentStop', { agent_id: 'a1', agent_type: 'Explore' });
+  assert.equal(readState(sid).status, 'working', 'one sibling still in flight');
+  assert.equal(readState(sid).currentTool, 'Plan');
+  ev('SubagentStop', { agent_id: 'a2', agent_type: 'Plan' });
+  assert.equal(readState(sid).status, 'idle');
+  try { unlinkSync(statePathFor(sid)); } catch {}
+});
+
+test('a SubagentStart arriving after Stop revives a working card; foreground flow unchanged', () => {
+  const sid = 'fg-subagent-test';
+  let t = Date.now();
+  const ev = (name, input) => processHookEvent(name, { session_id: sid, ...input }, t++);
+  ev('SessionStart', { cwd: '/tmp/proj' });
+  ev('UserPromptSubmit', {});
+  ev('PreToolUse', { tool_name: 'Agent', tool_input: {} });
+  ev('SubagentStart', { agent_id: 'f1', agent_type: 'general-purpose' });
+  ev('SubagentStop', { agent_id: 'f1', agent_type: 'general-purpose' });
+  assert.equal(readState(sid).status, 'working', 'parent turn still running after a foreground subagent');
+  ev('Stop', {});
+  assert.equal(readState(sid).status, 'idle', 'the parent Stop still idles');
+  // Stop fired first (race), then SubagentStart: a running subagent means working.
+  ev('Stop', {});
+  ev('SubagentStart', { agent_id: 'f2', agent_type: 'Explore' });
+  assert.equal(readState(sid).status, 'working');
+  ev('SubagentStop', { agent_id: 'f2', agent_type: 'Explore' });
+  assert.equal(readState(sid).status, 'idle');
+  try { unlinkSync(statePathFor(sid)); } catch {}
+});
+
+test('a late async subagent tool hook cannot resurrect a stopped subagent', () => {
+  const sid = 'stale-subagent-tool';
+  let t = Date.now();
+  const ev = (name, input, at) => processHookEvent(name, { session_id: sid, ...input }, at ?? t++);
+  ev('SessionStart', { cwd: '/tmp/proj' });
+  ev('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
+  ev('Stop', {});
+  const stopAt = t++;
+  ev('SubagentStop', { agent_id: 'a1', agent_type: 'Explore' }, stopAt);
+  // Dispatched BEFORE SubagentStop (async PreToolUse/PostToolUse land late).
+  ev('PreToolUse', { tool_name: 'Read', tool_input: {}, agent_id: 'a1' }, stopAt - 1);
+  const s = readState(sid);
+  assert.deepEqual(s.activeSubagents, {}, 'stale tool hook must not re-add the finished agent');
+  assert.equal(s.status, 'idle');
+  try { unlinkSync(statePathFor(sid)); } catch {}
+});
+
 test('PostToolUse counts NotebookEdit via notebook_path', () => {
   const sid = 'nb-test';
   processHookEvent('SessionStart', { session_id: sid, cwd: '/tmp/proj' });

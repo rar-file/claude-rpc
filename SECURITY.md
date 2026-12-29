@@ -89,10 +89,11 @@ manage the daemon yourself via `claude-rpc start` / `stop`).
 `setup` adds command hooks to Claude Code's `settings.json` for nine lifecycle
 events — `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 `Stop`, `SubagentStop`, `Notification`, `SessionEnd`, `PreCompact` — plus up to
-three newer ones that are **version-gated**: `PostToolUseFailure` (Claude Code
-2.0.56+), `PostCompact` (2.1.76+) and `StopFailure` (2.1.78+). Claude Code
+four newer ones that are **version-gated**: `SubagentStart` (Claude Code
+2.0.43+), `PostToolUseFailure` (2.0.56+), `PostCompact` (2.1.76+) and
+`StopFailure` (2.1.78+). Claude Code
 rejects the *whole* hooks block (yours included) when it sees an event name it
-doesn't know, so each of the three is wired only once the installed Claude Code
+doesn't know, so each of the four is wired only once the installed Claude Code
 version — read from the newest transcript (`detectClaudeCodeVersion`) — is known
 to support it, and is removed again if it isn't. Each entry looks like:
 

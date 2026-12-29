@@ -835,7 +835,24 @@ function staleWipe(state) {
     filesEdited: [],
     filesRead: [],
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    activeSubagents: {},
+    stoppedWhileSubagents: false,
   };
+}
+
+// Must stay in sync with SUBAGENT_MAX_IDLE_MS in hook.js (where the map is
+// written). A running subagent whose hooks have been silent this long is
+// assumed dead and stops holding the session in "working".
+export const SUBAGENT_MAX_IDLE_MS = 60 * 60_000;
+
+function hasLiveSubagents(state, now) {
+  const subs = state.activeSubagents;
+  if (!subs || typeof subs !== 'object') return false;
+  for (const a of Object.values(subs)) {
+    const seen = (a && (a.lastSeen || a.startedAt)) || 0;
+    if (now - seen <= SUBAGENT_MAX_IDLE_MS) return true;
+  }
+  return false;
 }
 
 // A live transcript is being written by a session whose hooks don't feed THIS
@@ -931,6 +948,18 @@ export function applyIdle(state, cfg = {}) {
     // Going idle after a notification — wipe the current-activity slots so idle
     // frames don't render stale file/tool names (same as the idle path below).
     state = { ...state, status: 'idle', currentTool: null, currentFile: null, filesOpened: [], filesEdited: [], filesRead: [] };
+  }
+
+  // Running subagents (SubagentStart / SubagentStop, tracked by the hook — see
+  // hook.js) keep the session "working". A background subagent outlives the
+  // main turn's Stop, and its transcript lives under <session>/subagents/ —
+  // which findLiveSessions deliberately ignores — so neither hook silence nor
+  // transcript mtimes would otherwise keep the card out of idle here.
+  if (hasLiveSubagents(state, now)) {
+    if (state.status === 'idle' || state.status === 'stale') {
+      return { ...state, status: 'working' };
+    }
+    return state;
   }
 
   // Truly dormant: no live transcripts AND local state is old → stale.

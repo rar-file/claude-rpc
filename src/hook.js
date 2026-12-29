@@ -71,6 +71,54 @@ function healDaemon() {
   }
 }
 
+// Running subagents. Claude Code fires SubagentStart when a subagent is
+// spawned and SubagentStop when it finishes (both synchronous hooks carrying
+// the parent session_id and an agent_id; tool hooks inside the subagent also
+// carry agent_id). A background subagent (Agent tool, run_in_background) keeps
+// running after the main turn's Stop, and its transcript lives under
+// <session>/subagents/ — which findLiveSessions ignores — so without tracking
+// it the session reads idle until the agent's own hooks happen to fire. The
+// map lives in the session state: Stop holds "working" while any agent
+// remains, and the last SubagentStop releases the session to idle.
+//
+// A subagent whose hooks have been silent for this long is assumed dead
+// (killed/crashed before its SubagentStop could fire) and stops holding the
+// session in "working". Tool hooks refresh lastSeen, so a long-running but
+// active agent stays live.
+const SUBAGENT_MAX_IDLE_MS = 60 * 60_000;
+
+// Still-running subagents as an array. Expired entries are ignored (readState
+// hands us a fresh copy per event, so nothing is mutated here).
+function activeSubagents(s, now) {
+  const out = [];
+  for (const [id, a] of Object.entries(s.activeSubagents || {})) {
+    if (!a) continue;
+    const seen = a.lastSeen || a.startedAt || 0;
+    if (now - seen <= SUBAGENT_MAX_IDLE_MS) out.push({ id, ...a });
+  }
+  return out;
+}
+
+// Record or refresh a subagent, dropping expired entries so the map can't
+// grow. Always assigns a fresh object: DEFAULT_STATE.activeSubagents may be
+// aliased when the state file predates these fields.
+function trackSubagent(s, input, now) {
+  const id = input.agent_id;
+  if (!id) return;
+  const next = {};
+  for (const [k, a] of Object.entries(s.activeSubagents || {})) {
+    const seen = (a && (a.lastSeen || a.startedAt)) || 0;
+    if (now - seen <= SUBAGENT_MAX_IDLE_MS) next[k] = a;
+  }
+  const prev = next[id];
+  next[id] = {
+    type: input.agent_type || prev?.type || 'Agent',
+    startedAt: prev?.startedAt || now,
+    lastSeen: now,
+  };
+  s.activeSubagents = next;
+}
+
 // Handle a single hook event. Exported so the bundled exe can dispatch
 // directly (avoids spawning a child process per hook).
 export function processHookEvent(event, input = {}, now = Date.now()) {
@@ -93,18 +141,6 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
   }, sid);
   const reset = (seed) => resetState({ lastEventAt: now, ...seed }, sid);
 
-  function setActivity(patch) {
-    update((s) => {
-      Object.assign(s, patch);
-      s.lastActivity = now;
-      // Any hook firing means Claude Code is alive — clear the closed flag
-      // in case a prior SessionEnd from a sibling session set it.
-      s.claudeClosed = false;
-      if (!s.sessionStart) s.sessionStart = now;
-      return s;
-    });
-  }
-
   switch (event) {
     case 'SessionStart': {
       // Post-compaction continuation, NOT a new session: Claude Code re-fires
@@ -117,6 +153,7 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
           delete s.compactStartedAt;
           delete s.compactTrigger;
           s.status = 'working';
+          s.stoppedWhileSubagents = false;
           s.lastActivity = now;
           s.claudeClosed = false;
           if (!s.sessionStart) s.sessionStart = now;
@@ -139,6 +176,7 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
         s.lastUserPrompt = now;
         s.lastActivity = now;
         s.status = 'thinking';
+        s.stoppedWhileSubagents = false;
         s.claudeClosed = false;
         if (!s.sessionStart) s.sessionStart = now;
         if (input.cwd) s.cwd = input.cwd;
@@ -161,6 +199,10 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
           s.status = 'working';
           s.lastActivity = now;
           s.claudeClosed = false;
+          // A subagent's own tool call refreshes its liveness; a main-thread
+          // tool call means the parent turn is running again.
+          if (input.agent_id) trackSubagent(s, input, now);
+          else s.stoppedWhileSubagents = false;
           // Remember the running Bash command so the daemon can match custom
           // triggers (config.triggers) against it for a brief overlay frame.
           if (toolName === 'Bash' && toolInput.command) {
@@ -208,6 +250,8 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
           s.toolStartedAt = null;
           s.lastActivity = now;
           s.claudeClosed = false;
+          if (input.agent_id) trackSubagent(s, input, now);
+          else s.stoppedWhileSubagents = false;
         }
         if (!s.sessionStart) s.sessionStart = now;
         if (file && (toolName === 'Write' || toolName === 'Edit' || toolName === 'NotebookEdit')) {
@@ -270,6 +314,7 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
         delete s.compactStartedAt;
         delete s.compactTrigger;
         s.status = manual ? 'idle' : 'working';
+        if (!manual) s.stoppedWhileSubagents = false;
         s.lastActivity = now;
         s.claudeClosed = false;
         if (!s.sessionStart) s.sessionStart = now;
@@ -287,7 +332,29 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
         s.claudeClosed = true;
         s.currentTool = null;
         s.currentFile = null;
+        s.activeSubagents = {};
+        s.stoppedWhileSubagents = false;
         s.lastActivity = now;
+        return s;
+      });
+      break;
+    }
+    case 'SubagentStart': {
+      // Claude Code 2.0.43+. Track the running agent so a session whose main
+      // turn ends (background subagents) stays "working" until the last one
+      // finishes.
+      update((s, stale) => {
+        trackSubagent(s, input, now);
+        s.lastActivity = now;
+        s.claudeClosed = false;
+        if (!s.sessionStart) s.sessionStart = now;
+        if (!stale && (s.status === 'idle' || s.status === 'stale')) {
+          // The main turn already ended (its Stop landed first): hold
+          // "working" and let the last SubagentStop release it to idle.
+          s.status = 'working';
+          s.stoppedWhileSubagents = true;
+          s.currentTool = input.agent_type || 'Agent';
+        }
         return s;
       });
       break;
@@ -295,15 +362,63 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
     case 'SubagentStop': {
       // A subagent finishing is not the SESSION going idle — the parent turn
       // is still running (often with sibling subagents in flight). Flipping to
-      // idle here showed "Standing by" mid-generation. Just record liveness;
-      // the parent's own Stop/PreToolUse hooks drive status.
-      setActivity({});
+      // idle here showed "Standing by" mid-generation. Only when the main turn
+      // already ended (its Stop ran while background agents were running) does
+      // the LAST subagent finishing release the session to idle.
+      update((s, stale) => {
+        if (input.agent_id && s.activeSubagents && typeof s.activeSubagents === 'object') {
+          const next = { ...s.activeSubagents };
+          delete next[input.agent_id];
+          s.activeSubagents = next;
+        }
+        const remaining = activeSubagents(s, now);
+        s.lastActivity = now;
+        s.claudeClosed = false;
+        if (!s.sessionStart) s.sessionStart = now;
+        if (!stale) {
+          if (remaining.length === 0 && s.stoppedWhileSubagents) {
+            s.stoppedWhileSubagents = false;
+            s.status = 'idle';
+            s.currentTool = null;
+            s.currentFile = null;
+          } else if (remaining.length) {
+            // Siblings still in flight: keep showing delegated work.
+            if (s.status === 'idle' || s.status === 'stale') {
+              s.status = 'working';
+              s.stoppedWhileSubagents = true;
+            }
+            s.currentTool = remaining[0].type || 'Agent';
+          }
+        }
+        return s;
+      });
       break;
     }
     case 'StopFailure': // the turn ended on an API error — Stop never fires
     case 'Stop':
     default: {
-      setActivity({ status: 'idle', currentTool: null, currentFile: null });
+      update((s, stale) => {
+        const active = activeSubagents(s, now);
+        s.lastActivity = now;
+        s.claudeClosed = false;
+        if (!s.sessionStart) s.sessionStart = now;
+        if (active.length) {
+          // Main turn ended, but subagents are still running (background
+          // agents outlive Stop): the session is NOT idle. Hold "working"
+          // and remember the stop so the last SubagentStop can release it.
+          if (!stale) {
+            s.stoppedWhileSubagents = true;
+            s.status = 'working';
+            s.currentTool = active[0].type || 'Agent';
+          }
+          return s;
+        }
+        s.stoppedWhileSubagents = false;
+        s.status = 'idle';
+        s.currentTool = null;
+        s.currentFile = null;
+        return s;
+      });
     }
   }
 }
