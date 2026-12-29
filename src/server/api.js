@@ -7,6 +7,7 @@ import { readActiveState } from '../state.js';
 import { buildVars, fillTemplate, applyIdle, applyShipped, applyTrigger, framePasses, humanModel } from '../format.js';
 import { pickFrames, resolveLargeImageKey } from '../presence.js';
 import { readAggregate, findLiveSessions, dayKey } from '../scanner.js';
+import { withLiveSession } from '../live-session.js';
 // The shared loader: a bad config falls back to defaults instead of blanking
 // the dashboard with `{}`.
 import { loadConfig } from '../config.js';
@@ -147,6 +148,7 @@ export function snapshot() {
   state = applyShipped(state, config);
   state = applyTrigger(state, config);
   const aggregate = readAggregate() || {};
+  state = withLiveSession(state, aggregate);
   const vars = buildVars(state, config, aggregate);
   const p = config.presence || {};
   const frames = presenceFrames(p, state, vars);

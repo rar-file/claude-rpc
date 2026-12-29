@@ -797,7 +797,8 @@ function sumUsageLines(text, tokens, seenIds, meta) {
         }
         if (!meta.lastTs || ts > meta.lastTs) meta.lastTs = ts;
       }
-      if (r.message?.model) meta.model = r.message.model;
+      // "<synthetic>" marks lines Claude Code writes itself (API errors): no model ran.
+      if (r.message?.model && r.message.model !== '<synthetic>') meta.model = r.message.model;
     }
     if (!r.message?.usage) continue;
     const counted = usageDelta(seenIds || [], r.message?.id, r.message.usage);
@@ -902,6 +903,21 @@ export function readSessionModel(path) {
     if (readSessionTokens(path) === null) return null;
   }
   return sessionTokenCache.get(path)?.model || null;
+}
+
+// The transcript of one session, by id, wherever it lives under the scanned
+// roots (null when there is none). Files are named <sessionId>.jsonl.
+export function findTranscript(sessionId, { projectsDirs } = {}) {
+  if (!/^[\w-]+$/.test(sessionId || '')) return null; // it becomes a path segment
+  for (const root of projectsDirs || [CLAUDE_PROJECTS, ...discoverAltProjectDirs()]) {
+    let projects;
+    try { projects = readdirSync(root); } catch { continue; }
+    for (const proj of projects) {
+      const full = join(root, proj, `${sessionId}.jsonl`);
+      if (existsSync(full)) return full;
+    }
+  }
+  return null;
 }
 
 // Detect live sessions by transcript mtime. Returns array of { path, project, cwd, mtime, ageSec }.
@@ -1014,6 +1030,46 @@ export function readAggregate() {
 
 export { dayKey, dayKeyAt, weekKey, hourKey };
 
+// Work a transcript did for its project. Subagents count here just as they do
+// in the lifetime totals; sessions, prompts and active time belong to the
+// top-level session only and are added by the caller.
+function addProjectWork(agg, project, s) {
+  const p = agg.projects[project] ||= {
+    sessions: 0, activeMs: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
+    userMessages: 0, toolCalls: 0, linesAdded: 0, linesRemoved: 0, cost: 0,
+  };
+  p.inputTokens += s.inputTokens || 0;
+  p.outputTokens += s.outputTokens || 0;
+  p.cacheReadTokens += s.cacheReadTokens || 0;
+  p.cacheWriteTokens += s.cacheWriteTokens || 0;
+  p.toolCalls += s.toolCalls || 0;
+  p.linesAdded += s.linesAdded || 0;
+  p.linesRemoved += s.linesRemoved || 0;
+  p.cost += s.cost || 0;
+  return p;
+}
+
+// What each recent session's subagents used, by the session's id: the live
+// session count adds this to the session's own turns (live-session.js). Only
+// recent ones, so a year of history doesn't grow the aggregate.
+const SUBAGENT_TOKENS_MAX_AGE_MS = 7 * 86_400_000;
+function addSubagentTokens(agg, s, now) {
+  if (!s.sessionId || !(s.lastTs > now - SUBAGENT_TOKENS_MAX_AGE_MS)) return;
+  const t = agg.subagentTokens[s.sessionId] ||= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  t.input += s.inputTokens || 0;
+  t.output += s.outputTokens || 0;
+  t.cacheRead += s.cacheReadTokens || 0;
+  t.cacheWrite += s.cacheWriteTokens || 0;
+}
+
+// Per-day project attribution. Presence in the map means "touched that day",
+// even if activeMs rounded to 0.
+function addProjectDay(target, project, day) {
+  const p = (target.projects ||= {})[project] ||= { activeMs: 0, tokens: 0 };
+  p.tokens += (day.inputTokens || 0) + (day.outputTokens || 0) + (day.cacheReadTokens || 0) + (day.cacheWriteTokens || 0);
+  return p;
+}
+
 export function aggregateFrom(cache) {
   const agg = {
     sessions: 0,
@@ -1062,6 +1118,7 @@ export function aggregateFrom(cache) {
     bashCommands: {},
     webDomains: {},
     subagents: {},
+    subagentTokens: {},
     languages: {},
     mcpToolCalls: 0,
     builtinToolCalls: 0,
@@ -1075,6 +1132,12 @@ export function aggregateFrom(cache) {
     _v: CACHE_VERSION,
   };
   const fileSet = new Set();
+  // A subagent's work belongs to the project of the session that started it (its
+  // transcript carries that session's id); its own cwd can be a throwaway worktree.
+  const projectOfSession = new Map();
+  for (const [path, s] of Object.entries(cache.files)) {
+    if (s?.sessionId && s.project && !(s.isSubagent ?? isSubagentPath(path))) projectOfSession.set(s.sessionId, s.project);
+  }
   for (const [path, summary] of Object.entries(cache.files)) {
     if (!summary) continue;
     const isSub = summary.isSubagent ?? isSubagentPath(path);
@@ -1159,6 +1222,12 @@ export function aggregateFrom(cache) {
       mergeSubBuckets(summary.byDay, agg.byDay);
       mergeSubBuckets(summary.byWeek, agg.byWeek);
       mergeSubBuckets(summary.byHour, agg.byHour);
+      addSubagentTokens(agg, summary, agg.generatedAt);
+      const project = projectOfSession.get(summary.sessionId);
+      if (project) {
+        addProjectWork(agg, project, summary);
+        for (const [k, day] of Object.entries(summary.byDay || {})) addProjectDay(agg.byDay[k], project, day);
+      }
       // Subagent file edits also count toward hotspots.
       for (const [f, n] of Object.entries(summary.fileEdits || {})) {
         agg.fileEdits[f] = (agg.fileEdits[f] || 0) + n;
@@ -1181,19 +1250,10 @@ export function aggregateFrom(cache) {
         sl.buckets[bucket] += 1;
       }
       if (summary.project) {
-        const p = agg.projects[summary.project] = agg.projects[summary.project] || {
-          sessions: 0, activeMs: 0, inputTokens: 0, outputTokens: 0, userMessages: 0, toolCalls: 0,
-          linesAdded: 0, linesRemoved: 0, cost: 0,
-        };
+        const p = addProjectWork(agg, summary.project, summary);
         p.sessions += 1;
         p.activeMs += summary.activeMs || 0;
-        p.inputTokens += summary.inputTokens || 0;
-        p.outputTokens += summary.outputTokens || 0;
         p.userMessages += summary.userMessages || 0;
-        p.toolCalls += summary.toolCalls || 0;
-        p.linesAdded += summary.linesAdded || 0;
-        p.linesRemoved += summary.linesRemoved || 0;
-        p.cost += summary.cost || 0;
       }
       if (summary.firstTs) agg.firstTs = agg.firstTs ? Math.min(agg.firstTs, summary.firstTs) : summary.firstTs;
       if (summary.lastTs) agg.lastTs = agg.lastTs ? Math.max(agg.lastTs, summary.lastTs) : summary.lastTs;
@@ -1201,15 +1261,7 @@ export function aggregateFrom(cache) {
       for (const [k, day] of Object.entries(summary.byDay || {})) {
         const target = agg.byDay[k] ||= blankDay();
         mergeDay(target, day);
-        // Per-day project attribution — only possible here, where the whole
-        // file's project is known. Presence in the map means "touched that
-        // day", even if activeMs rounded to 0.
-        if (summary.project) {
-          const pm = (target.projects ||= {});
-          const p = pm[summary.project] ||= { activeMs: 0, tokens: 0 };
-          p.activeMs += day.activeMs || 0;
-          p.tokens += (day.inputTokens || 0) + (day.outputTokens || 0) + (day.cacheReadTokens || 0) + (day.cacheWriteTokens || 0);
-        }
+        if (summary.project) addProjectDay(target, summary.project, day).activeMs += day.activeMs || 0;
       }
       for (const [k, w] of Object.entries(summary.byWeek || {})) {
         mergeDay(agg.byWeek[k] ||= blankDay(), w);

@@ -25,6 +25,7 @@ import { daemonAlive, spawnDaemonDetached, stopDaemonAndWait, markStopped, clear
 import { ipcStateFromLog, bridgeFromLog, classifyClientId } from '../doctor.js';
 import { readActiveState } from '../state.js';
 import { findLiveSessions, readAggregate } from '../scanner.js';
+import { withLiveSession } from '../live-session.js';
 import { buildVars, applyIdle } from '../format.js';
 import { readUsageCache } from '../usage.js';
 import { listVisibility, setCwdVisibility } from '../privacy.js';
@@ -75,7 +76,8 @@ function liveVars(config) {
     state.liveSessions = findLiveSessions({ thresholdMs: 90_000 });
     state = applyIdle(state, config);
     state.usage = readUsageCache();
-    return buildVars(state, config, readAggregate() || {});
+    const aggregate = readAggregate() || {};
+    return buildVars(withLiveSession(state, aggregate), config, aggregate);
   } catch { return {}; }
 }
 

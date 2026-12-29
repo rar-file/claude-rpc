@@ -27,11 +27,11 @@ test('pricingKeyFor: an unknown version prices as its nearest earlier release', 
   // closest predecessor does — not the oldest row of its major, and not a
   // generic rate from a previous generation.
   assert.equal(pricingKeyFor('claude-opus-5-1'), 'opus-5');   // between 5.0 and 5.5
-  assert.equal(pricingKeyFor('claude-opus-5-6'), 'opus-5-5'); // newer minor
+  assert.equal(pricingKeyFor('claude-opus-5-7'), 'opus-5-6'); // newer minor
   assert.equal(pricingKeyFor('claude-fable-5-3'), 'fable-5-2');
-  assert.equal(pricingKeyFor('claude-opus-7-1'), 'opus-5-5'); // newer major → newest known
+  assert.equal(pricingKeyFor('claude-opus-7-1'), 'opus-5-6'); // newer major → newest known
   assert.equal(pricingKeyFor('claude-haiku-9-9'), 'haiku-5-5');
-  assert.equal(pricingKeyFor('claude-sonnet-6'), 'sonnet-5-5');
+  assert.equal(pricingKeyFor('claude-sonnet-6'), 'sonnet-5-6');
   assert.equal(pricingKeyFor('claude-opus-4-1-20250805'), 'opus-4', '4.1 keeps the $15 launch rate');
 });
 
@@ -122,6 +122,15 @@ test('5.x list prices: Sonnet 5.5 cache reads $0.10; Fable 5.2 at $8/$40; Mythos
   assert.equal(pricingKeyFor('claude-mythos-6'), 'mythos-5-2', 'unknown Mythos falls back to its own tier, not sonnet');
   assert.equal(costFor({ model: 'claude-mythos-5-1', usage: { input_tokens: M, output_tokens: M, cache_read_input_tokens: M } }), 10 + 50 + 0.25);
   assert.equal(pricingKeyFor('claude-haiku-5-6'), 'haiku-5-5', 'a newer Haiku 5.x is not priced at the 4.x generic');
+});
+
+test('Opus 5.6 and Sonnet 5.6 have their own rows at list price', () => {
+  const M = 1_000_000;
+  const usage = { input_tokens: M, output_tokens: M, cache_read_input_tokens: M, cache_creation_input_tokens: M };
+  assert.equal(pricingKeyFor('claude-opus-5-6'), 'opus-5-6');
+  assert.equal(pricingKeyFor('claude-sonnet-5-6'), 'sonnet-5-6');
+  assert.equal(costFor({ model: 'claude-opus-5-6', usage }), 4 + 20 + 0.20 + 5);
+  assert.equal(costFor({ model: 'claude-sonnet-5-6[1m]', usage }), 2 + 10 + 0.10 + 2.50);
 });
 
 test('modelKeyFor: stats keep the model\'s real version even when the price is borrowed', () => {

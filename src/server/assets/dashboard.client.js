@@ -365,6 +365,7 @@
       ['Estimated cost', fmtCost(p.cost || 0)],
       ['Tokens in', fmtN(p.inputTokens)],
       ['Tokens out', fmtN(p.outputTokens)],
+      ['Tokens cached', fmtN((p.cacheReadTokens || 0) + (p.cacheWriteTokens || 0))],
     ]);
     $('scrim').classList.add('open');
     $('drawer').classList.add('open');

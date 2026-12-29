@@ -4,6 +4,14 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+- **The session's token count left out its subagents.** Subagents run in their own transcript files, which the live count never read, so a session that leaned on them could show a small fraction of its real use. The card and every other screen now include them (updated with each rescan, every 5 minutes by default).
+- **The terminal dashboard, `status`, `statusline` and the web dashboard showed 0 tokens and the wrong model.** Only the Discord card read the live transcript; the others showed the model the session started with, so a switch with `/model` never appeared. They all read it now.
+- **Project token counts were far too low.** `claude-rpc projects` showed only input + output, leaving out cache (usually over 95% of all tokens), and no project total included work done by subagents. Both now count, so projects add up to your lifetime total. Project cost, tool calls and lines changed include subagents too, and the dashboard's project panel shows cached tokens.
+
+**Added**
+- Opus 5.6 and Sonnet 5.6 in the price table. They were already counted under their own names, at 5.5's prices, which are the same.
+
 **Changed**
 - The presence GIFs now live in this repo (`site/img/clawd/`) and load from claude-rpc.com. Existing configs keep working as they are.
 

@@ -6,7 +6,8 @@ import { Client, isBridgeUser } from './discord-ipc.js';
 import { readState, sweepStaleStateTmp, listSessionStates, sweepStaleSessionStates } from './state.js';
 import { makeRotationCursor, pickFrames, selectFrame, resolveLargeImageKey, shouldShowGithubButton, pickActiveSession, throttleDecision, reconnectPlan, RECONNECT_BASE_MS, sanitizeActivity, activityErrorKind, activityErrorField, safeActivity } from './presence.js';
 import { buildVars, fillTemplate, framePasses, applyIdle, applyShipped, applyTrigger, humanProject } from './format.js';
-import { scan, readAggregate, findLiveSessions, readSessionTokens, readSessionModel } from './scanner.js';
+import { scan, readAggregate, findLiveSessions } from './scanner.js';
+import { withLiveSession } from './live-session.js';
 import { detectClaudeProcess } from './claude-proc.js';
 import { detectGithubUrl } from './git.js';
 import { applyPrivacy } from './privacy.js';
@@ -224,10 +225,6 @@ const rotationCursor = makeRotationCursor();
 // Which concurrent session's card we're currently showing. pickActiveSession
 // keeps it sticky — see resolvePresence.
 let displayedSessionId = null;
-// sessionId → transcript path, remembered from the last tick the session was
-// inside the live window. Lets token enrichment keep reading the (mtime-
-// cached) transcript after it goes quiet instead of zeroing the card's count.
-const sessionPathMemo = new Map();
 // Stabilizes Discord's elapsed timer: applyIdle can synthesize a sessionStart
 // from a moving transcript mtime, and missing-hook scenarios leave it null —
 // either case would make startTimestamp jump on every rotation.
@@ -289,51 +286,9 @@ function resolvePresence() {
   // Custom-command trigger overlay (config.triggers) — never over stale/shipped.
   state = applyTrigger(state, config);
 
-  // Pull live session tokens from the transcript file. Claude Code's hook
-  // payloads don't include usage data, so state.tokens from PostToolUse
-  // events is always {0,0,0,0}. The transcript is the only running source
-  // of truth — readSessionTokens is mtime-cached, so this is cheap unless
-  // the session is actively writing.
-  // Matching is by SESSION ID first: the transcript file is named
-  // <sessionId>.jsonl, so this is exact. The old cwd-only match silently
-  // broke whenever the two cwd notions diverged — state.cwd follows the
-  // hooks (UserPromptSubmit re-stamps it after every in-session `cd`) while
-  // the live-session cwd is read from the transcript HEAD (fixed at session
-  // start) — leaving the card's token count stuck at 0. The id→path memo
-  // keeps enrichment alive after the transcript ages out of the live window
-  // (>90s quiet), so an idle card keeps its final token count instead of
-  // dropping to zero. cwd remains the fallback for borrowed states (whose
-  // sessionId belongs to the QUIET session, not the transcript we adopted)
-  // and legacy id-less states.
-  if (state.status !== 'stale') {
-    const live = state.liveSessions || [];
-    let tpath = null;
-    if (state.sessionId && !state.borrowed) {
-      const bySid = live.find((s) => basename(s.path || '', '.jsonl') === state.sessionId);
-      if (bySid) {
-        tpath = bySid.path;
-        if (!sessionPathMemo.has(state.sessionId) && sessionPathMemo.size >= 64) {
-          sessionPathMemo.delete(sessionPathMemo.keys().next().value);
-        }
-        sessionPathMemo.set(state.sessionId, tpath);
-      } else {
-        tpath = sessionPathMemo.get(state.sessionId) || null;
-      }
-    }
-    if (!tpath && state.cwd) {
-      const cwdLower = state.cwd.toLowerCase();
-      tpath = live.find((s) => (s.cwd || '').toLowerCase() === cwdLower)?.path || null;
-    }
-    if (tpath) {
-      const t = readSessionTokens(tpath);
-      if (t) state.tokens = t;
-      // The hook only learns the model at SessionStart; a mid-session /model
-      // switch is visible only in the transcript. Render-time override — the
-      // state file stays hook-owned.
-      const liveModel = readSessionModel(tpath);
-      if (liveModel) state.model = liveModel;
-    }
-  }
+  // Live tokens and model come from the transcript, not the hooks. Reads are
+  // mtime-cached and incremental, so this is cheap on a quiet tick.
+  if (state.status !== 'stale') state = withLiveSession(state, aggregate);
 
   // Apply privacy AFTER token resolution but BEFORE buildVars — so the
   // template inputs ({project}, {currentFile}, etc.) already reflect the

@@ -6,7 +6,7 @@
 // To customize: edit this file and run `claude-rpc scan --force`.
 
 const PRICING = {
-  // List prices checked 2026-11-12 against platform.claude.com/docs/en/about-claude/pricing.
+  // List prices checked 2026-12-21 against platform.claude.com/docs/en/about-claude/pricing.
 
   // Fable family — Anthropic's frontier tier above Opus. 5.1 cut cache reads
   // 4x; 5.2 cut the base rates to $8/$40.
@@ -24,8 +24,10 @@ const PRICING = {
   // usually under that.
   'opus-5':     { input: 5.00, output: 25.00, cacheRead: 0.50, cacheWrite: 6.25 },
   'opus-5-5':   { input: 4.00, output: 20.00, cacheRead: 0.20, cacheWrite: 5.00 },
+  'opus-5-6':   { input: 4.00, output: 20.00, cacheRead: 0.20, cacheWrite: 5.00 },
   'sonnet-5':   { input: 2.00, output: 10.00, cacheRead: 0.20, cacheWrite: 2.50 },
   'sonnet-5-5': { input: 2.00, output: 10.00, cacheRead: 0.10, cacheWrite: 2.50 },
+  'sonnet-5-6': { input: 2.00, output: 10.00, cacheRead: 0.10, cacheWrite: 2.50 },
   'haiku-5':    { input: 0.10, output: 0.50,  cacheRead: 0.01, cacheWrite: 0.125 },
   'haiku-5-5':  { input: 0.10, output: 0.50,  cacheRead: 0.01, cacheWrite: 0.125 },
 

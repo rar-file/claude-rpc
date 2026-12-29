@@ -559,6 +559,42 @@ test('aggregateFrom: rolls up ships and attributes per-day projects', async () =
   rmSync(dir, { recursive: true });
 });
 
+test('aggregateFrom: a project gets its cache tokens and its subagents\' work', async () => {
+  const { dayKey } = await import('../src/scanner.js');
+  const ts = '2026-12-21T10:00:30Z';
+  const turn = (id, model, usage) => ({ type: 'assistant', sessionId: 's1', timestamp: ts, message: { id, model, usage } });
+  const parent = makeTranscript([
+    { type: 'user', sessionId: 's1', cwd: '/tmp/proj', timestamp: '2026-12-21T10:00:00Z', message: { content: 'go' } },
+    turn('a1', 'claude-opus-5-6', { input_tokens: 1, output_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 100 }),
+  ]);
+  // Same session id, but run from a throwaway worktree.
+  const child = makeTranscript([
+    { type: 'user', sessionId: 's1', cwd: '/tmp/worktree-x', timestamp: '2026-12-21T10:00:05Z', message: { content: 'sub' } },
+    turn('b1', 'claude-sonnet-5-6', { input_tokens: 2, output_tokens: 20, cache_read_input_tokens: 2000, cache_creation_input_tokens: 200 }),
+  ]);
+  const sub = parseTranscript(child.path);
+  sub.isSubagent = true;
+  const orphan = { ...structuredClone(sub), sessionId: 'gone' };
+  // Subagent listed first: attribution can't depend on the order files are walked in.
+  const agg = aggregateFrom({ files: { [child.path]: sub, [parent.path]: parseTranscript(parent.path) } });
+  assert.deepEqual(Object.keys(agg.projects), ['proj'], 'the worktree is not a project of its own');
+  const p = agg.projects.proj;
+  assert.equal(p.inputTokens + p.outputTokens, 33);
+  assert.equal(p.cacheReadTokens, 3000);
+  assert.equal(p.cacheWriteTokens, 300);
+  assert.equal(p.sessions, 1, 'a subagent is not a session');
+  assert.equal(p.userMessages, 1, 'nor are its prompts yours');
+  assert.equal(p.cost, agg.estimatedCost);
+  assert.equal(agg.byDay[dayKey(Date.parse(ts))].projects.proj.tokens, 3333);
+  assert.deepEqual(Object.keys(agg.byModel).sort(), ['opus-5-6', 'sonnet-5-6']);
+
+  const alone = aggregateFrom({ files: { [child.path]: orphan } });
+  assert.deepEqual(alone.projects, {}, 'unknown parent: counted in the totals, attributed to no project');
+  assert.equal(alone.cacheReadTokens, 2000);
+  rmSync(parent.dir, { recursive: true });
+  rmSync(child.dir, { recursive: true });
+});
+
 // ── v7 cache: per-day model buckets + session-length distribution ──────
 
 test('parseTranscript + aggregateFrom: per-day byModel buckets carry turns/tokens/cost', async () => {

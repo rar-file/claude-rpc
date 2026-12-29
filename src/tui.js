@@ -9,6 +9,7 @@
 import process from 'node:process';
 import { readActiveState } from './state.js';
 import { readAggregate, findLiveSessions, dayKey } from './scanner.js';
+import { withLiveSession } from './live-session.js';
 import { buildVars, applyIdle, humanProject, fmtNum } from './format.js';
 import { loadConfig } from './config.js';
 import { daemonAlive, isStopped } from './ensure-daemon.js';
@@ -173,6 +174,7 @@ export function loadSnapshot() {
   const config = loadConfig();
   state = applyIdle(state, config);
   const aggregate = readAggregate() || {};
+  state = withLiveSession(state, aggregate);
   const vars = buildVars(state, config, aggregate);
   // daemonAlive treats EPERM as alive (the pid exists, we just can't signal it).
   return { state, config, aggregate, vars, pid: daemonAlive() || null, stopped: isStopped() };

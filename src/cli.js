@@ -25,6 +25,7 @@ let readActiveState, statePathFor, loadConfig, hasUserConfig, spawnDaemonDetache
 let stopDaemonAndWait, markStopped, clearStopped, isStopped, readDaemonInfo, shouldReplaceDaemon;
 let buildVars, fillTemplate, humanProject, humanTool, applyIdle, framePasses, fmtNum, fmtHours;
 let scan, readAggregate, findLiveSessions, dayKey, weekKey;
+let withLiveSession;
 let fmtCost;
 let readUsageCache, fetchUsage, writeUsageCache, fmtResetTime, fmtResetDay;
 
@@ -34,10 +35,12 @@ async function loadDaemonCtl() {
 
 // Idempotent — repeat imports resolve from the module cache.
 async function loadCore() {
-  const [st, cfg, fmt, scn, prc, usg] = await Promise.all([
+  const [st, cfg, fmt, scn, prc, usg, , lss] = await Promise.all([
     import('./state.js'), import('./config.js'), import('./format.js'),
     import('./scanner.js'), import('./pricing.js'), import('./usage.js'), loadDaemonCtl(),
+    import('./live-session.js'),
   ]);
+  ({ withLiveSession } = lss);
   ({ readActiveState, statePathFor } = st);
   ({ loadConfig, hasUserConfig } = cfg);
   ({ buildVars, fillTemplate, humanProject, humanTool, applyIdle, framePasses, fmtNum, fmtHours } = fmt);
@@ -386,6 +389,7 @@ function lastWeekKey() {
   return weekKey(d.getTime());
 }
 
+// Grand total (in + out + cache) of a day bucket or a project entry.
 const dayTokens = (d) => d
   ? (d.inputTokens || 0) + (d.outputTokens || 0) + (d.cacheReadTokens || 0) + (d.cacheWriteTokens || 0)
   : 0;
@@ -429,11 +433,12 @@ function todayBoxLines(vars, aggregate) {
 
 async function showStatus() {
   const { generateInsights } = await import('./insights.js');
-  const state = readActiveState();
+  let state = readActiveState();
   const aggregate = readAggregate();
   const config = loadConfig();
   const live = findLiveSessions({ thresholdMs: 90_000 });
   state.liveSessions = live;
+  state = withLiveSession(state, aggregate);
   state.usage = readUsageCache();
   const vars = buildVars(state, config, aggregate);
   const pid = daemonAlive();
@@ -707,7 +712,7 @@ function showProjects(argv = []) {
   console.log('');
   const maxMs = ranked[0][1].activeMs || 1;
   const lines = ranked.slice(0, limit).map(([n, p]) => {
-    const toks = (p.inputTokens || 0) + (p.outputTokens || 0);
+    const toks = dayTokens(p);
     return `${name(n).padEnd(23)} ${bar(p.activeMs || 0, maxMs, 14)} ${c.cyan}${fmtHours(p.activeMs || 0).padStart(6)}${c.reset}` +
       ` ${c.dim}·${c.reset} ${String(p.sessions || 0).padStart(4)} sess` +
       ` ${c.dim}·${c.reset} ${fmtNum(toks).padStart(7)} tok` +
@@ -736,7 +741,7 @@ function showProject(rawName) {
     return;
   }
   const p = projects[key];
-  const toks = (p.inputTokens || 0) + (p.outputTokens || 0);
+  const toks = dayTokens(p);
 
   console.log('');
   console.log(`  ${c.bold}${c.magenta}◆ ${key}${c.reset}`);
@@ -746,7 +751,7 @@ function showProject(rawName) {
     pair('sessions',   String(p.sessions || 0)),
     pair('prompts',    fmtNum(p.userMessages || 0), c.yellow),
     pair('tool calls', fmtNum(p.toolCalls || 0), c.yellow),
-    pair('tokens',     `${c.bold}${fmtNum(toks)}${c.reset}  ${c.dim}in+out${c.reset}`, ''),
+    pair('tokens',     `${c.bold}${fmtNum(toks)}${c.reset}  ${c.dim}in + out + cache${c.reset}`, ''),
     pair('lines',      `${c.green}+${fmtNum(p.linesAdded || 0)}${c.reset} ${c.red}-${fmtNum(p.linesRemoved || 0)}${c.reset}`, ''),
     pair('est. cost',  fmtCost(p.cost || 0), c.yellow),
   ]);
@@ -921,7 +926,8 @@ function dumpVars() {
   state.liveSessions = findLiveSessions({ thresholdMs: 90_000 });
   state = applyIdle(state, config);
   state.usage = readUsageCache();
-  const live = buildVars(state, config, readAggregate() || {});
+  const aggregate = readAggregate() || {};
+  const live = buildVars(withLiveSession(state, aggregate), config, aggregate);
   process.stdout.write(JSON.stringify({ vars: Object.keys(live).sort(), live }));
 }
 
@@ -1144,13 +1150,15 @@ async function doGithubStat(argv) {
 // Build the live template-variable table the way the daemon does — current
 // state + idle/stale resolution + aggregate. Shared by preview/statusline/
 // session-card.
-function liveVars() {
+// `maxBytes`: see withLiveSession — for callers that must stay quick.
+function liveVars({ maxBytes } = {}) {
   const raw = readActiveState();
   raw.liveSessions = findLiveSessions({ thresholdMs: 90_000 });
   const config = loadConfig();
   const state = applyIdle(raw, config);
   state.usage = readUsageCache();
-  return { vars: buildVars(state, config, readAggregate()), config, state };
+  const aggregate = readAggregate();
+  return { vars: buildVars(withLiveSession(state, aggregate, { maxBytes }), config, aggregate), config, state };
 }
 
 // statusline — a compact one-line status for tmux / starship / shell prompts
@@ -1158,7 +1166,9 @@ function liveVars() {
 function doStatusline(argv) {
   const { template } = parseFlags(argv, { template: '{statusVerbose} · {project} · {modelPretty}{tokensLabelPad}' },
     { template: ['--template', '-t'] });
-  const { vars } = liveVars();
+  // Redrawn constantly by tmux / a shell prompt: skip a transcript that would
+  // take a visible moment to read.
+  const { vars } = liveVars({ maxBytes: 64 * 1024 * 1024 });
   vars.tokensLabelPad = vars.tokensLabel ? ` · ${vars.tokensLabel}` : '';
   process.stdout.write(fillTemplate(template, vars));
 }
@@ -2288,10 +2298,11 @@ function overview() {
   }
 
   // Status line: daemon up/down + project + model + status verb.
-  const state = readActiveState();
+  let state = readActiveState();
   const aggregate = readAggregate();
   state.liveSessions = findLiveSessions({ thresholdMs: 90_000 });
   state.usage = readUsageCache();
+  state = withLiveSession(state, aggregate);
   const vars = buildVars(state, cfg, aggregate);
   const dot = pid
     ? `${c.green}●${c.reset} running ${c.dim}pid ${pid}${c.reset}`
