@@ -955,7 +955,9 @@ export function applyIdle(state, cfg = {}) {
   // main turn's Stop, and its transcript lives under <session>/subagents/ —
   // which findLiveSessions deliberately ignores — so neither hook silence nor
   // transcript mtimes would otherwise keep the card out of idle here.
-  if (hasLiveSubagents(state, now)) {
+  // Only while Claude Code is confirmed running: closing the terminal fires
+  // neither SubagentStop nor SessionEnd, and must still clear the card.
+  if (procAlive && hasLiveSubagents(state, now)) {
     if (state.status === 'idle' || state.status === 'stale') {
       return { ...state, status: 'working' };
     }

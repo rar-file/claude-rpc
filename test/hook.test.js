@@ -407,6 +407,20 @@ test('background subagent: Stop while it runs keeps the session working until Su
   try { unlinkSync(statePathFor(sid)); } catch {}
 });
 
+test('Stop drops a cancelled subagent when Claude Code reports nothing running', () => {
+  for (const [tasks, want] of [[[], 'idle'], [[{ id: 't1', type: 'shell' }], 'idle'], [[{ id: 'a1', type: 'subagent' }], 'working'], [undefined, 'working']]) {
+    const sid = 'cancelled-subagent';
+    let t = Date.now();
+    const ev = (name, input) => processHookEvent(name, { session_id: sid, ...input }, t++);
+    ev('SessionStart', { cwd: '/tmp/proj' });
+    ev('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
+    ev('UserPromptSubmit', {});
+    ev('Stop', tasks ? { background_tasks: tasks } : {});
+    assert.equal(readState(sid).status, want);
+    try { unlinkSync(statePathFor(sid)); } catch {}
+  }
+});
+
 test('background subagents: stays working until the LAST one stops', () => {
   const sid = 'bg-subagent-multi';
   let t = Date.now();

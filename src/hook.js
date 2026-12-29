@@ -398,6 +398,12 @@ export function processHookEvent(event, input = {}, now = Date.now()) {
     case 'Stop':
     default: {
       update((s, stale) => {
+        // Newer Claude Code lists what is still running. When that holds no
+        // agent work, any entry left here is from an agent that was cancelled.
+        if (Array.isArray(input.background_tasks)
+          && input.background_tasks.every((b) => ['shell', 'monitor', 'MCP task'].includes(b?.type))) {
+          s.activeSubagents = {};
+        }
         const active = activeSubagents(s, now);
         s.lastActivity = now;
         s.claudeClosed = false;
