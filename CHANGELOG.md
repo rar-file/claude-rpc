@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-29
+
 **Fixed**
 - **A newly linked computer never sent its numbers.** `claude-rpc link <code>` and `setup --link` said "linked" but left publishing off, so a new profile stayed at 0 tokens and a second computer was never added. Linking now turns it on and publishes straight away. Profiles already stuck at 0 fix themselves after updating.
 - **The session's token count left out its subagents.** Subagents run in their own transcript files, which the live count never read, so a session that leaned on them could show a small fraction of its real use. The card and every other screen now include them (updated with each rescan, every 5 minutes by default).
@@ -1029,7 +1031,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/rar-file/claude-rpc/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/rar-file/claude-rpc/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/rar-file/claude-rpc/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/rar-file/claude-rpc/compare/v1.11.3...v2.0.0
