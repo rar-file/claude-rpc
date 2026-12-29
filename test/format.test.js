@@ -89,6 +89,49 @@ test('applyIdle: working stays working with fresh activity', () => {
   assert.equal(r.status, 'working');
 });
 
+test('applyIdle: a running subagent keeps the session working past the idle timeout', () => {
+  // Background subagent: main Stop ran long ago, no hook events, no top-level
+  // transcript activity — the agent itself is still running.
+  const s = baseState({
+    status: 'working',
+    lastActivity: now() - 10 * 60_000,
+    liveSessions: [],
+    claudeProcessAlive: true,
+    activeSubagents: { a1: { type: 'Explore', startedAt: now() - 10 * 60_000, lastSeen: now() - 2 * 60_000 } },
+  });
+  const r = applyIdle(s, { staleSessionMin: 5, idleThresholdSec: 60 });
+  assert.equal(r.status, 'working', 'active subagent holds working (not idle/stale)');
+});
+
+test('applyIdle: a running subagent revives idle and notification-expired states as working', () => {
+  const active = { a1: { type: 'Explore', startedAt: now() - 5_000, lastSeen: now() - 1_000 } };
+  const idle = baseState({ status: 'idle', lastActivity: now() - 30_000, liveSessions: [], claudeProcessAlive: true, activeSubagents: active });
+  assert.equal(applyIdle(idle, { staleSessionMin: 5 }).status, 'working');
+  const notif = baseState({ status: 'notification', lastNotification: now() - 30_000, claudeProcessAlive: true, activeSubagents: active });
+  assert.equal(applyIdle(notif, { notificationWindowSec: 8, staleSessionMin: 5 }).status, 'working');
+});
+
+test('applyIdle: closing the terminal clears the card even with a subagent still recorded', () => {
+  const activeSubagents = { a1: { type: 'Explore', startedAt: now() - 7 * 60_000, lastSeen: now() - 6 * 60_000 } };
+  for (const claudeProcessAlive of [false, null]) {
+    const s = baseState({ status: 'working', lastActivity: now() - 6 * 60_000, liveSessions: [], claudeProcessAlive, activeSubagents });
+    assert.equal(applyIdle(s, { staleSessionMin: 5, idleThresholdSec: 60 }).status, 'stale');
+  }
+});
+
+test('applyIdle: an expired subagent entry stops holding the session working', () => {
+  const s = baseState({
+    status: 'working',
+    lastActivity: now() - 2 * 60_000,
+    liveSessions: [],
+    claudeProcessAlive: true,
+    // last hook from this subagent was over an hour ago → assumed dead.
+    activeSubagents: { a1: { type: 'Explore', startedAt: now() - 3 * 60 * 60_000, lastSeen: now() - 2 * 60 * 60_000 } },
+  });
+  const r = applyIdle(s, { staleSessionMin: 5, idleThresholdSec: 60 });
+  assert.equal(r.status, 'idle');
+});
+
 test('applyIdle: notification expires after window', () => {
   const past = now() - 30_000;
   const s = baseState({ status: 'notification', lastNotification: past });

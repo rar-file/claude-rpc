@@ -78,6 +78,7 @@ export const ASYNC_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PostToolUseFa
 // on 2.0.0), so each is wired only once the installed Claude Code is known to
 // support it, and unwired again if it isn't.
 export const OPTIONAL_EVENTS = {
+  SubagentStart: '2.0.43',      // track running subagents (background agents outlive Stop)
   PostToolUseFailure: '2.0.56', // a failed tool call never fires PostToolUse
   PostCompact: '2.1.76',
   StopFailure: '2.1.78',        // a turn that ends on an API error never fires Stop

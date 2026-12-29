@@ -61,13 +61,19 @@ test('installHooks: newer events only for a Claude Code that knows them (an unkn
   t.after(() => rmSync(home, { recursive: true, force: true }));
   assert.equal('StopFailure' in installAt(home, null), false, 'unknown version: none');
   let hooks = installAt(home, '2.1.296');
-  for (const e of ['PostToolUseFailure', 'PostCompact', 'StopFailure']) assert.ok(e in hooks, e);
+  for (const e of ['SubagentStart', 'PostToolUseFailure', 'PostCompact', 'StopFailure']) assert.ok(e in hooks, e);
   assert.equal(hooks.PostToolUseFailure[0].hooks[0].async, true);
+  assert.equal('async' in hooks.SubagentStart[0].hooks[0], false, 'SubagentStart stays sync like other turn events');
   hooks = installAt(home, '2.1.77'); // downgrade: StopFailure must go again
   assert.equal('StopFailure' in hooks, false);
   assert.ok('PostCompact' in hooks);
+  hooks = installAt(home, '2.0.43'); // SubagentStart exists from 2.0.43
+  assert.ok('SubagentStart' in hooks);
+  assert.equal('PostToolUseFailure' in hooks, false);
+  hooks = installAt(home, '2.0.42');
+  assert.equal('SubagentStart' in hooks, false, 'not before 2.0.43');
   hooks = installAt(home, '2.0.0');
-  for (const e of ['PostToolUseFailure', 'PostCompact', 'StopFailure']) assert.equal(e in hooks, false, e);
+  for (const e of ['SubagentStart', 'PostToolUseFailure', 'PostCompact', 'StopFailure']) assert.equal(e in hooks, false, e);
 });
 
 test('installHooks: the wired command runs through sh, like Claude Code\'s hook shell', (t) => {
