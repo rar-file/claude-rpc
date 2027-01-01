@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Claude RPC",
+  "mainBinaryName": "Claude RPC",
+  "version": "../package.json",
+  "identifier": "com.archersimmons.claude-rpc",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "security": { "csp": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "app"],
+    "publisher": "rar-file",
+    "copyright": "Copyright © 2026 rar-file",
+    "category": "DeveloperTool",
+    "shortDescription": "Claude Code on your Discord profile",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": { "bin/*": "bin/" },
+    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" } },
+    "macOS": { "signingIdentity": "-", "hardenedRuntime": false, "minimumSystemVersion": "11.0" }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERGQUUxOTUwOTYwODQ3QTQKUldTa1J3aVdVQm11My9uTWJ5alp5ODRRMC90WElNOE8wT05oVkFzbUdqRmRNWmVUdXdjR0ViMnUK",
+      "endpoints": ["https://github.com/rar-file/claude-rpc/releases/latest/download/latest.json"],
+      "windows": { "installMode": "quiet" }
+    }
+  }
+}
