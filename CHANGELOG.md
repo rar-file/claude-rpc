@@ -4,6 +4,8 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [2.0.4] - 2027-01-01
+
 **Fixed**
 - **The card could get stuck or lose its picture for no clear reason.** Every card also named a small status icon that our Discord app doesn't have, so Discord re-downloaded the app's picture list for each update (about 300 times an hour while you work). Whenever one of those downloads failed, Discord refused the whole card with "Unknown Error". The missing icon is no longer sent, which takes it down to about one request an hour. If you use your own Discord app (`clientId`), your icons are still sent.
 - If Discord can't fetch the main picture, the card is tried again, then shown without the picture for 2 minutes. Before, each refused card left the old one up, or dropped to a plain card without its button for 10 minutes.
@@ -1036,7 +1038,8 @@ Polish pass. Install once, never think about it again.
 
 - 81 → 134 tests. New coverage for `format.humanModel / humanTool / humanProject / fmtNum / fmtDuration / fmtHours / plural`, `languages.languageOf`, `insights.generateInsights`, `scanner.dayKey / weekKey / hourKey`, `state.readState / writeState / updateState / resetState`, `server/api.windowedAggregate / rangeToDays`, `server/page.buildHtml`, and a live route-walker over the dashboard. Every public `src/*.js` export is exercised at least once.
 
-[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.3...HEAD
+[Unreleased]: https://github.com/rar-file/claude-rpc/compare/v2.0.4...HEAD
+[2.0.4]: https://github.com/rar-file/claude-rpc/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/rar-file/claude-rpc/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/rar-file/claude-rpc/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/rar-file/claude-rpc/compare/v2.0.0...v2.0.1
