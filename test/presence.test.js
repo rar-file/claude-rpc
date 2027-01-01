@@ -460,3 +460,22 @@ test('activityErrorField: only whitelisted field names, never message text', asy
   assert.equal(activityErrorField({ message: '/home/secret/project state' }), 'state');
   assert.equal(activityErrorField(null), null);
 });
+
+test('dropUnknownImages: our own app only ever gets picture URLs', async () => {
+  const { dropUnknownImages } = await import('../src/presence.js');
+  const { DEFAULT_CONFIG } = await import('../src/default-config.js');
+  const url = 'https://claude-rpc.com/img/clawd/clawd-sleeping.gif';
+  const card = { details: 'x', largeImageKey: url, largeImageText: 'big', smallImageKey: 'working', smallImageText: 'small' };
+  assert.deepEqual(dropUnknownImages(card, DEFAULT_CONFIG.clientId), { details: 'x', largeImageKey: url, largeImageText: 'big' });
+  assert.deepEqual(dropUnknownImages({ smallImageKey: url, smallImageText: 'me' }, DEFAULT_CONFIG.clientId), { smallImageKey: url, smallImageText: 'me' });
+  assert.deepEqual(dropUnknownImages(card, '42'), card, "someone's own app may have that picture");
+});
+
+test('a failed picture fetch is told apart from a bad card, and only the pictures go', async () => {
+  const { isPictureFailure, withoutPictures } = await import('../src/presence.js');
+  const card = { details: 'x', largeImageKey: 'https://x/y.gif', largeImageText: 'big', buttons: [{ label: 'a', url: 'https://x' }] };
+  assert.equal(isPictureFailure(1000, card), true);
+  assert.equal(isPictureFailure(4000, card), false, 'Discord named a real problem');
+  assert.deepEqual(withoutPictures(card), { details: 'x', buttons: card.buttons });
+  assert.equal(isPictureFailure(1000, withoutPictures(card)), false, 'no picture to blame');
+});

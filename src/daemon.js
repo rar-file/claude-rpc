@@ -4,7 +4,7 @@ import { existsSync, unlinkSync, watch, appendFileSync, mkdirSync, statSync, ren
 import { basename, dirname, join } from 'node:path';
 import { Client, isBridgeUser } from './discord-ipc.js';
 import { readState, sweepStaleStateTmp, listSessionStates, sweepStaleSessionStates } from './state.js';
-import { makeRotationCursor, pickFrames, selectFrame, resolveLargeImageKey, shouldShowGithubButton, pickActiveSession, throttleDecision, reconnectPlan, RECONNECT_BASE_MS, sanitizeActivity, activityErrorKind, activityErrorField, safeActivity } from './presence.js';
+import { makeRotationCursor, pickFrames, selectFrame, resolveLargeImageKey, shouldShowGithubButton, pickActiveSession, throttleDecision, reconnectPlan, RECONNECT_BASE_MS, sanitizeActivity, activityErrorKind, activityErrorField, safeActivity, dropUnknownImages, isPictureFailure, withoutPictures, PICTURE_HOLD_MS } from './presence.js';
 import { buildVars, fillTemplate, framePasses, applyIdle, applyShipped, applyTrigger, humanProject } from './format.js';
 import { scan, readAggregate, findLiveSessions } from './scanner.js';
 import { withLiveSession } from './live-session.js';
@@ -204,6 +204,10 @@ function wasRejected(hash) {
   rejectedFrames.delete(hash);
   return false;
 }
+// Discord failing to fetch pictures (isPictureFailure): twice in a row sends
+// cards without them until this time.
+let pictureFailures = 0;
+let noPicturesUntil = 0;
 // Last status we acted on for outbound side-effects (webhook / desktop notify).
 // Tracked separately from the render hash so we fire once per transition.
 let lastNotifiedStatus = null;
@@ -394,7 +398,7 @@ function buildActivity(state) {
     activity.partySize = liveCount;
     activity.partyMax = liveCount;
   }
-  return sanitizeActivity(activity);
+  return dropUnknownImages(sanitizeActivity(activity), config.clientId);
 }
 
 // Fire desktop-notification + webhook on a status transition (once per change).
@@ -522,6 +526,7 @@ const CLEAR_HASH = 'cleared';
 // 'send' writes now; 'defer' stashes the LATEST payload and arms a single flush
 // timer; 'skip' means the wire already shows this exact frame.
 function transmit(kind, activity, logMsg) {
+  if (kind !== 'clear' && Date.now() < noPicturesUntil) activity = withoutPictures(activity);
   let hash = kind === 'clear' ? CLEAR_HASH : JSON.stringify(activity);
   if (kind !== 'clear' && wasRejected(hash)) {
     activity = safeActivity(activity);
@@ -584,6 +589,7 @@ async function doSend({ kind, activity, hash, logMsg }) {
     if (kind === 'clear') await client.user.clearActivity();
     else await client.user.setActivity(activity);
     lastSentHash = hash;
+    if (activity?.largeImageKey || activity?.smallImageKey) pictureFailures = 0;
     // An acked write is what proves the connection works, so it (not READY)
     // resets the backoff: a Discord that accepts us and then drops or ignores
     // every write would otherwise be reconnected to every few seconds forever.
@@ -597,7 +603,9 @@ async function doSend({ kind, activity, hash, logMsg }) {
     recordHealth('actErr');
     const refused = kind !== 'clear' && typeof e?.code === 'number';
     setHealthFacts({ actErrKind: activityErrorKind(e, { bareCard: refused && hash === JSON.stringify(safeActivity(activity)) }), actErrField: refused ? activityErrorField(e) : null });
-    if (refused) {
+    if (refused && isPictureFailure(e.code, activity)) {
+      if (++pictureFailures >= 2) { noPicturesUntil = Date.now() + PICTURE_HOLD_MS; pictureFailures = 0; }
+    } else if (refused) {
       rejectedFrames.set(hash, Date.now());
       if (rejectedFrames.size > 32) rejectedFrames.delete(rejectedFrames.keys().next().value);
     }

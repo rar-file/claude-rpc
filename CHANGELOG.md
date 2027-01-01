@@ -4,6 +4,11 @@ All notable changes to claude-rpc. Format: [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+**Fixed**
+- **The card could get stuck or lose its picture for no clear reason.** Every card also named a small status icon that our Discord app doesn't have, so Discord re-downloaded the app's picture list for each update (about 300 times an hour while you work). Whenever one of those downloads failed, Discord refused the whole card with "Unknown Error". The missing icon is no longer sent, which takes it down to about one request an hour. If you use your own Discord app (`clientId`), your icons are still sent.
+- If Discord can't fetch the main picture, the card is tried again, then shown without the picture for 2 minutes. Before, each refused card left the old one up, or dropped to a plain card without its button for 10 minutes.
+- **The Mac app and the standalone Mac program didn't start.** The `claude-rpc` program inside them was signed in a way that stops Node from running, so it crashed before doing anything. npm and Homebrew installs were never affected.
+
 ## [2.0.3] - 2026-12-29
 
 **Fixed**

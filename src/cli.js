@@ -864,7 +864,7 @@ function statusColor(status) {
   }
 }
 
-function showPreview() {
+async function showPreview() {
   const { vars, config, state } = liveVars();
   const p = config.presence || {};
   // Preview the frames the daemon ACTUALLY uses: byStatus (base frame + its
@@ -895,7 +895,8 @@ function showPreview() {
   const smallText = p.smallImageText ? fillTemplate(p.smallImageText, vars) : '';
   console.log(`  ${c.dim}large image:${c.reset} ${c.cyan}${p.largeImageKey || '—'}${c.reset}  ${c.dim}· tooltip:${c.reset} ${largeText}`);
   const smallKey = fillTemplate(p.smallImageKey || '{statusIcon}', vars);
-  const smallHidden = !smallKey || smallKey === 'stale' || smallKey.startsWith('{');
+  const { dropUnknownImages } = await import('./presence.js');
+  const smallHidden = !smallKey || smallKey === 'stale' || smallKey.startsWith('{') || !dropUnknownImages({ smallImageKey: smallKey }, config.clientId).smallImageKey;
   console.log(`  ${c.dim}small image:${c.reset} ${smallHidden ? c.dim + '(hidden)' + c.reset : c.cyan + smallKey + c.reset}  ${c.dim}· tooltip:${c.reset} ${smallText}`);
   console.log('');
 

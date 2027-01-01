@@ -4,6 +4,8 @@
 // imported under test (it connects IPC and writes a PID file at module load),
 // so this is where that logic lives and gets covered.
 
+import { DEFAULT_CONFIG } from './default-config.js';
+
 // A rotation cursor. The daemon owns one instance; selectFrame reads + advances
 // it across ticks. Kept as plain mutable state (not a closure) so it can be
 // constructed fresh in a test.
@@ -251,6 +253,32 @@ export function sanitizeActivity(activity) {
     if (b.length) a.buttons = b; else delete a.buttons;
   }
   return a;
+}
+
+// The Discord app we ship has no pictures of its own, so on it a picture can only
+// be a URL. A NAME can't resolve, and it isn't free: Discord re-downloads the
+// app's picture list for every write that has one (about 300 times an hour), and
+// if that request fails it refuses the whole card with 1000 "Unknown Error".
+// People who set their own clientId may have uploaded pictures: theirs are kept.
+export function dropUnknownImages(activity, clientId) {
+  if (clientId !== DEFAULT_CONFIG.clientId) return activity;
+  const a = { ...activity };
+  for (const k of IMAGE_FIELDS) if (a[k] && !/^https?:\/\//i.test(a[k])) delete a[k];
+  if (!a.smallImageKey) delete a.smallImageText;
+  return a;
+}
+
+// Discord answers 1000 "Unknown Error" when one of its own web requests for a
+// card fails, and pictures are the only reason it makes any. So 1000 on a card
+// with a picture says nothing about the card: try again, and if that fails too
+// send cards without pictures for a while. Everything else stays on the card.
+export const PICTURE_HOLD_MS = 2 * 60_000;
+export function isPictureFailure(code, activity) {
+  return code === 1000 && IMAGE_FIELDS.some((k) => activity?.[k]);
+}
+export function withoutPictures(activity) {
+  const { largeImageKey: _l, largeImageText: _lt, smallImageKey: _s, smallImageText: _st, ...rest } = activity;
+  return rest;
 }
 
 // The bare-bones card to fall back to when Discord rejects the full one: only
