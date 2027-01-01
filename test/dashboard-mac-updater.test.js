@@ -66,3 +66,13 @@ test('release.yml ships the mac zip and latest*.yml feed files', () => {
   assert.doesNotMatch(releaseYml, /dashboard\/dist\/\*\.yml/, 'use latest*.yml, not *.yml (builder-debug.yml)');
   assert.doesNotMatch(releaseYml, /-name '\*\.yml'/, "flatten must match 'latest*.yml', not '*.yml'");
 });
+
+// GitHub's macOS runners don't enforce the hardened runtime, so the smoke test
+// there passes on a CLI that dies at startup on every real Mac (1.11.1 and
+// earlier shipped one). Guard the signing line itself.
+test('the mac CLI is not signed with the hardened runtime', () => {
+  const build = readFileSync(join(ROOT, 'scripts', 'build-exe.js'), 'utf8');
+  const sign = build.split('\n').filter((l) => /`codesign --sign/.test(l));
+  assert.equal(sign.length, 1);
+  assert.doesNotMatch(sign[0], /runtime/);
+});

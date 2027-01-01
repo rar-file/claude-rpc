@@ -90,7 +90,11 @@ if (isWin) {
   // Ad-hoc means "no developer ID" — users still need to right-click → Open
   // the first time, but the binary will at least *run*.
   tryRun('Removed inherited signature', `codesign --remove-signature "${exeOut}"`);
-  tryRun('Ad-hoc re-signed', `codesign --sign - --force --options runtime --timestamp=none "${exeOut}"`);
+  // No `--options runtime`: the hardened runtime blocks V8's JIT unless the
+  // binary also carries Node's entitlements, which the line above just removed.
+  // With it, every command dies at startup ("Failed to reserve virtual memory
+  // for CodeRange"). It only matters for notarization, which we don't do.
+  tryRun('Ad-hoc re-signed', `codesign --sign - --force --timestamp=none "${exeOut}"`);
 }
 
 const size = statSync(exeOut).size;
